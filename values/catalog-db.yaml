@@ -1,0 +1,4 @@
+# Database of catalog-service. The service's Helm values point at it:
+# jdbc:postgresql://catalog-db:5432/catalog, user catalog, password from Secret catalog-db (key password).
+database: catalog
+username: catalog

@@ -1,0 +1,110 @@
+{
+  "$schema": "https://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "required": [
+    "image",
+    "database",
+    "username",
+    "secret",
+    "storage",
+    "config",
+    "resources"
+  ],
+  "properties": {
+    "image": {
+      "type": "object",
+      "required": [
+        "repository",
+        "tag",
+        "pullPolicy"
+      ],
+      "properties": {
+        "repository": {
+          "type": "string",
+          "minLength": 1
+        },
+        "tag": {
+          "description": "PostgreSQL 18 only: data lives in /var/lib/postgresql/18/docker, so another major version would start an empty database. A major upgrade needs pg_upgrade or dump and restore.",
+          "type": "string",
+          "pattern": "^18(\\.[0-9]+)?(-[a-z0-9.-]+)?$"
+        },
+        "pullPolicy": {
+          "enum": [
+            "Always",
+            "IfNotPresent",
+            "Never"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "database": {
+      "description": "Database name, created when the volume is initialized; changing it later has no effect on the database. Empty only in the base values.",
+      "type": "string",
+      "pattern": "^$|^[a-z_][a-z0-9_]{0,62}$"
+    },
+    "username": {
+      "description": "Owner of the database, created when the volume is initialized; changing it later locks the service out. Empty only in the base values.",
+      "type": "string",
+      "pattern": "^$|^[a-z_][a-z0-9_]{0,62}$"
+    },
+    "secret": {
+      "type": "object",
+      "required": [
+        "usernameKey",
+        "passwordKey"
+      ],
+      "properties": {
+        "usernameKey": {
+          "type": "string",
+          "minLength": 1
+        },
+        "passwordKey": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "storage": {
+      "type": "object",
+      "required": [
+        "size",
+        "storageClass"
+      ],
+      "properties": {
+        "size": {
+          "type": "string",
+          "pattern": "^[0-9]+(Mi|Gi)$"
+        },
+        "storageClass": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "config": {
+      "type": "object",
+      "required": [
+        "maxConnections",
+        "sharedBuffers"
+      ],
+      "properties": {
+        "maxConnections": {
+          "type": "integer",
+          "minimum": 10,
+          "maximum": 500
+        },
+        "sharedBuffers": {
+          "type": "string",
+          "pattern": "^[0-9]+(kB|MB|GB)$"
+        }
+      },
+      "additionalProperties": false
+    },
+    "resources": {
+      "type": "object"
+    }
+  },
+  "additionalProperties": false
+}

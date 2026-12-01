@@ -1,0 +1,41 @@
+# One release per service database. The release name is the name of the Service and the Secret, e.g. catalog-db:
+# the service then reaches the database at jdbc:postgresql://catalog-db:5432/<database>.
+
+image:
+  repository: docker.io/library/postgres
+  # Minor updates (18.x) are a plain upgrade. The schema rejects another major version: its data directory differs
+  # (/var/lib/postgresql/<major>/docker), so it would start an empty database; that needs pg_upgrade or a dump.
+  tag: "18.7"
+  pullPolicy: IfNotPresent
+
+# Database and owner, created only when PostgreSQL initializes an empty volume. Required, set per instance
+# (values/<release>.yaml), and fixed after the first install: a later change does not rename them in the database,
+# and a new username in the Secret would lock the service out.
+database: ""
+username: ""
+
+# Secret named after the release, with keys `username` and `password`. On the first install the chart generates
+# a random password and later upgrades keep it: PostgreSQL only reads POSTGRES_PASSWORD when it initializes an
+# empty volume, so a new password would lock the service out. The Secret survives `helm uninstall` (like the volume).
+secret:
+  usernameKey: username
+  passwordKey: password
+
+# Fixed after the first install: volumeClaimTemplates cannot change, so `helm upgrade` fails on a new size or class.
+# Resizing is a manual procedure, see the README.
+storage:
+  size: 4Gi
+  # Empty: the cluster's default class (kind: standard, AKS: managed-csi, an Azure Disk).
+  storageClass: ""
+
+# Small instance: the cluster has two nodes with 2 vCPU and 7 GiB each, shared by every service.
+config:
+  maxConnections: 50
+  sharedBuffers: 64MB
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+  limits:
+    memory: 384Mi
