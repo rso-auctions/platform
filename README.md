@@ -5,7 +5,7 @@ cluster next to the services: databases now; NATS JetStream, Keycloak and Envoy 
 
 | Component | Chart | Instances |
 | --- | --- | --- |
-| PostgreSQL 18 | [`helm/postgres`](helm/postgres) | `catalog-db` ([`values/catalog-db.yaml`](values/catalog-db.yaml)) |
+| PostgreSQL 18 | [`helm/postgres`](helm/postgres) | `catalog-db` ([`values/catalog-db.yaml`](values/catalog-db.yaml)), `auction-db` ([`values/auction-db.yaml`](values/auction-db.yaml)) |
 
 Every service has its own database (database per service): one release of the `postgres` chart per service, in the
 same namespace as the service (`rso`).
@@ -15,6 +15,9 @@ same namespace as the service (`rso`).
 A small, single-instance PostgreSQL as a StatefulSet with a persistent volume (Azure Disk on AKS). It is our own
 chart on the official `postgres` image, because the Bitnami images are no longer freely available and an operator
 (CloudNativePG) costs more resources than the two-node cluster can spare.
+
+The examples below use `catalog-db`; for another instance (e.g. `auction-db`) replace the release name, database
+and user (`auction`).
 
 A release named `catalog-db` creates:
 
@@ -73,18 +76,20 @@ Requirements: `kubectl` and `helm`, with the right cluster selected via `--kube-
 Local kind cluster (`kind create cluster --name rso`):
 
 ```shell
-helm upgrade --install catalog-db helm/postgres -f values/catalog-db.yaml \
-  --kube-context kind-rso -n rso --create-namespace --wait
+for db in catalog-db auction-db; do
+  helm upgrade --install $db helm/postgres -f values/$db.yaml --kube-context kind-rso -n rso --create-namespace --wait
+done
 ```
 
 AKS (`rso-cluster`; fetch the credentials once with `az aks get-credentials -g rso-rg -n rso-cluster`):
 
 ```shell
-helm upgrade --install catalog-db helm/postgres -f values/catalog-db.yaml \
-  --kube-context rso-cluster -n rso --create-namespace --wait
+for db in catalog-db auction-db; do
+  helm upgrade --install $db helm/postgres -f values/$db.yaml --kube-context rso-cluster -n rso --create-namespace --wait
+done
 ```
 
-Then install the service from its own repository, e.g. [catalog-service](https://github.com/rso-auctions/catalog-service#kubernetes-helm).
+Then install the services from their own repositories ([catalog-service](https://github.com/rso-auctions/catalog-service#kubernetes-helm), [auction-service](https://github.com/rso-auctions/auction-service#kubernetes-helm)).
 
 A quick check from inside the database pod:
 

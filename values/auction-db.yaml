@@ -1,0 +1,4 @@
+# Database of auction-service. The service's Helm values point at it:
+# jdbc:postgresql://auction-db:5432/auction, user auction, password from Secret auction-db (key password).
+database: auction
+username: auction
