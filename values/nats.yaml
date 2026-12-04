@@ -1,0 +1,64 @@
+# NATS JetStream for the services' events, from the official chart nats/nats (version pinned in the README).
+# One server, no cluster: the AKS cluster has two small nodes, and JetStream with replicas needs three servers.
+# Mostly values that differ from the chart defaults; the few that repeat a default say so.
+
+config:
+  jetstream:
+    enabled: true
+    fileStore:
+      pvc:
+        # Standard SSD's smallest billing tier (E1, 4 GiB); the cluster default storage class (managed-csi on AKS).
+        # Fixed after the first install (StatefulSet volume template): see the README to grow it.
+        size: 4Gi
+      # JetStream may use this much of the volume; the rest is headroom for the file system.
+      maxSize: 3Gi
+    # The chart default, repeated on purpose: streams on disk only (max_memory_store 0), so memory stays bounded.
+    memoryStore:
+      enabled: false
+
+  # Lame duck (the shutdown phase in which clients are moved away) stays at the chart default of 30 s: with one
+  # server it only delays a restart, but NATS rejects anything shorter.
+
+container:
+  env:
+    # Soft limit: the Go garbage collector works harder as the heap approaches it, well before the container limit.
+    GOMEMLIMIT: 200MiB
+  merge:
+    resources:
+      requests:
+        cpu: 50m
+        # Close to the expected use while consumers catch up, so NATS is not among the first pods evicted under memory
+        # pressure.
+        memory: 128Mi
+      limits:
+        memory: 256Mi
+    securityContext:
+      allowPrivilegeEscalation: false
+      readOnlyRootFilesystem: true
+      capabilities:
+        drop: [ALL]
+
+podTemplate:
+  # A config change restarts the pod (no reloader sidecar, which would cost another container).
+  configChecksumAnnotation: true
+  merge:
+    spec:
+      # NATS never talks to the Kubernetes API.
+      automountServiceAccountToken: false
+      securityContext:
+        # The official image runs as root unless told otherwise; any non-root uid works.
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        # Makes the JetStream volume writable for that user; the ownership is changed only if it does not match yet.
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+
+reloader:
+  enabled: false
+
+# Debugging uses a one-off nats-box pod (README) instead of a permanently running one.
+natsBox:
+  enabled: false
