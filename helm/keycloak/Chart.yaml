@@ -1,0 +1,6 @@
+apiVersion: v2
+name: keycloak
+description: Single-instance Keycloak with the rso-auctions realm, for sign-in to the RSO Auctions platform
+type: application
+version: 0.1.0
+appVersion: "26.8.2"

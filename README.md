@@ -1,12 +1,13 @@
 # platform
 
 Shared infrastructure of the [RSO Auctions](https://github.com/rso-auctions) platform, deployed to the Kubernetes
-cluster next to the services: databases and NATS JetStream now; Keycloak and Envoy Gateway follow.
+cluster next to the services: databases, NATS JetStream and Keycloak now; Envoy Gateway follows.
 
 | Component | Chart | Instances |
 | --- | --- | --- |
-| PostgreSQL 18 | [`helm/postgres`](helm/postgres) | `catalog-db` ([`values/catalog-db.yaml`](values/catalog-db.yaml)), `auction-db` ([`values/auction-db.yaml`](values/auction-db.yaml)) |
+| PostgreSQL 18 | [`helm/postgres`](helm/postgres) | `catalog-db` ([`values/catalog-db.yaml`](values/catalog-db.yaml)), `auction-db` ([`values/auction-db.yaml`](values/auction-db.yaml)), `keycloak-db` ([`values/keycloak-db.yaml`](values/keycloak-db.yaml)) |
 | NATS 2.15 with JetStream | official chart `nats/nats` 2.15.3 | `nats` ([`values/nats.yaml`](values/nats.yaml)) |
+| Keycloak 26.8 | [`helm/keycloak`](helm/keycloak) | `keycloak` ([`values/keycloak.yaml`](values/keycloak.yaml)) with its database `keycloak-db` ([`values/keycloak-db.yaml`](values/keycloak-db.yaml), `postgres` chart) |
 
 Every service has its own database (database per service): one release of the `postgres` chart per service, in the
 same namespace as the service (`rso`).
@@ -160,6 +161,110 @@ helm uninstall nats -n rso
 kubectl delete pvc/nats-js-nats-0 -n rso
 ```
 
+## Keycloak
+
+Sign-in for the platform: one realm, `rso-auctions`, for all tenants. Our own chart on the official image
+`quay.io/keycloak/keycloak:26.8.2`, with its own PostgreSQL instance `keycloak-db` (the `postgres` chart above).
+
+A release named `keycloak` creates:
+
+| Resource | Content |
+| --- | --- |
+| Deployment `keycloak` | one Keycloak pod (production mode, `start`), non-root (uid 1000); probes on `/auth/health/*` of the management port 9000 |
+| Service `keycloak` | port 8080; all endpoints under `/auth` (e.g. `/auth/realms/rso-auctions`), so the gateway can route `/auth` to Keycloak next to the services |
+| ConfigMap `keycloak-realm` | the realm, from [`files/rso-auctions-realm.json`](helm/keycloak/files/rso-auctions-realm.json) |
+| Secret `keycloak-admin` | the administrator of the `master` realm (`username`, `password`, generated on the first install and kept like the database password) |
+
+**The realm `rso-auctions`:**
+
+- **Tenant.** Every user has the attribute `tenant` (the auction house, e.g. `avto`; same rule as the services'
+  tenant ids). Administrators must set it when they create or edit a user, and only they can see or change it; users cannot change it, neither on the
+  account page nor anywhere else (declarative user profile). It reaches the tokens as the claim `tenant`, which the
+  services compare with the tenant of the request (host or `X-Tenant-Id`).
+- **Roles** (realm roles, claim `realm_access.roles`): `bidder`, `seller`, `moderator`, `tenant-admin`. Every new
+  user gets `bidder` and `seller`; Keycloak's own defaults (`offline_access`, `uma_authorization`, account roles)
+  are in the default role as well, but never reach the app's tokens (below).
+- **Client `auction-web`**: the Angular app. Public client with the authorization code flow and PKCE (S256); no
+  password grant, no implicit flow, no offline tokens. Its tokens carry only the four roles above (scope mapping,
+  no full scope) and the audience `rso-api` alone, which the gateway and the services check, so a token issued for
+  another client is not accepted. Refresh tokens rotate; each may be used twice, so two browser tabs refreshing
+  at the same moment do not sign the user out.
+- The realm's built-in `admin-cli` client is disabled (administration uses the `master` realm), so no client of the
+  realm accepts a password grant.
+- No self-registration: an administrator creates users (and sets their tenant). Brute-force protection is on;
+  passwords need at least 10 characters.
+
+**The realm file is imported only if the realm does not exist yet.** A later change of the file (or of
+`realm.web.*` in the values) restarts the pod but does not change the existing realm; change it in the admin
+console as well, or, on a development cluster, start over (below).
+
+**Address.** Until the API gateway exists, Keycloak is reached with a port-forward, and `hostname` is empty: the
+token issuer follows the request (`http://localhost:8080/auth/realms/rso-auctions`), which only suits development.
+The gateway step sets `hostname` to the public HTTPS URL ending with `/auth` (the chart refuses anything else), so
+tokens always carry the same issuer. With a `hostname`, calls from inside the cluster (the services' OIDC discovery
+at `http://keycloak:8080/auth/realms/rso-auctions`) still get in-cluster URLs for the keys and the token endpoint.
+
+TLS ends at the gateway; Keycloak speaks plain HTTP inside the cluster and believes the `X-Forwarded-*` headers of
+every caller (any pod could set its own issuer host today). For the gateway step:
+
+- route only `/auth/realms/rso-auctions/` and `/auth/resources/` publicly; the admin console (`/auth/admin`) and the
+  `master` realm stay reachable only through a port-forward (the `master` realm has no brute-force protection);
+- redirect HTTP to HTTPS at the gateway, so `sslRequired: external` cannot be bypassed with a forged
+  `X-Forwarded-For`, and let Keycloak trust the headers only from the gateway (`KC_PROXY_TRUSTED_ADDRESSES`);
+- once `hostname` is set, the admin console redirects to the public host; for a port-forward, set
+  `KC_HOSTNAME_ADMIN` to the local URL or use the CLI below.
+
+**Limits.**
+
+- One replica, no cluster. User sessions are stored in the database (persistent sessions, Keycloak's default), so
+  a restart or a node drain does not sign anybody out; Keycloak is only unavailable until the new pod is ready
+  (about 12 seconds on kind with the image already pulled, longer on the small AKS nodes). The Deployment uses
+  `Recreate`, so two pods never run database migrations at the same time.
+- Production mode without a custom image: Keycloak applies its build options (PostgreSQL, health, metrics, `/auth`)
+  at every start, which adds a few seconds (about 3 on kind) and needs a writable root filesystem.
+- Memory: request 768 MiB, limit 1 GiB, heap up to half of the limit.
+
+**Administration** through a port-forward (admin console at <http://localhost:8080/auth/admin/>):
+
+```shell
+kubectl port-forward -n rso svc/keycloak 8080:8080
+kubectl get secret keycloak-admin -n rso -o jsonpath='{.data.password}' | base64 -d; echo
+```
+
+The bootstrap administrator is temporary in Keycloak's eyes: for anything beyond development, create a permanent
+administrator in the `master` realm and delete `admin`. Keycloak creates the bootstrap administrator only on the
+very first start, so afterwards the Secret `keycloak-admin` no longer matches anything if `admin` is deleted, the
+Secret is deleted (a new one gets a new random password) or `admin.username` changes; the commands below then need
+the permanent administrator's credentials.
+
+Creating a user of tenant `avto` from the command line (inside the pod, with Keycloak's own admin CLI):
+
+```shell
+kubectl exec -n rso deploy/keycloak -- sh -c '
+  /opt/keycloak/bin/kcadm.sh config credentials --server http://localhost:8080/auth --realm master \
+    --user "$KC_BOOTSTRAP_ADMIN_USERNAME" --password "$KC_BOOTSTRAP_ADMIN_PASSWORD" &&
+  /opt/keycloak/bin/kcadm.sh create users -r rso-auctions -s username=ana -s email=ana@example.com \
+    -s firstName=Ana -s lastName=Novak -s enabled=true -s "attributes.tenant=[\"avto\"]" &&
+  /opt/keycloak/bin/kcadm.sh set-password -r rso-auctions --username ana --new-password "<password>" --temporary'
+```
+
+**Upgrading Keycloak** (`image.tag`, together with `appVersion` in `Chart.yaml`): the new version migrates the
+database schema on its first start, and an older version cannot open a migrated database, so `helm rollback`
+after a version change fails. Read the upgrade notes of every version in between and take a dump first:
+
+```shell
+kubectl exec -n rso keycloak-db-0 -- pg_dump -U keycloak -d keycloak -Fc > keycloak-$(date +%F).dump
+```
+
+To go back, restore the dump into an empty database (`pg_restore --clean`) and install the old version.
+
+**Starting over** (deletes all users and the realm; the next start imports the realm file again):
+
+```shell
+helm uninstall keycloak keycloak-db -n rso
+kubectl delete pvc/data-keycloak-db-0 secret/keycloak-db secret/keycloak-admin -n rso
+```
+
 ## Deploying
 
 Requirements: `kubectl` and `helm`, with the right cluster selected via `--kube-context`, and the NATS chart
@@ -173,19 +278,21 @@ helm repo update nats
 Local kind cluster (`kind create cluster --name rso`):
 
 ```shell
-for db in catalog-db auction-db; do
+for db in catalog-db auction-db keycloak-db; do
   helm upgrade --install $db helm/postgres -f values/$db.yaml --kube-context kind-rso -n rso --create-namespace --wait
 done
 helm upgrade --install nats nats/nats --version 2.15.3 -f values/nats.yaml --kube-context kind-rso -n rso --create-namespace --wait
+helm upgrade --install keycloak helm/keycloak -f values/keycloak.yaml --kube-context kind-rso -n rso --wait --timeout 10m
 ```
 
 AKS (`rso-cluster`; fetch the credentials once with `az aks get-credentials -g rso-rg -n rso-cluster`):
 
 ```shell
-for db in catalog-db auction-db; do
+for db in catalog-db auction-db keycloak-db; do
   helm upgrade --install $db helm/postgres -f values/$db.yaml --kube-context rso-cluster -n rso --create-namespace --wait
 done
 helm upgrade --install nats nats/nats --version 2.15.3 -f values/nats.yaml --kube-context rso-cluster -n rso --create-namespace --wait
+helm upgrade --install keycloak helm/keycloak -f values/keycloak.yaml --kube-context rso-cluster -n rso --wait --timeout 10m
 ```
 
 To move to a newer NATS version, change `--version` in both commands and the version in this README together, after

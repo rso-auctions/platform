@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "required": ["image", "hostname", "relativePath", "admin", "database", "realm", "service", "logLevel", "jvm", "resources", "probes"],
+  "additionalProperties": false,
+  "properties": {
+    "image": {
+      "type": "object",
+      "required": ["repository", "tag", "pullPolicy"],
+      "additionalProperties": false,
+      "properties": {
+        "repository": { "type": "string", "minLength": 1 },
+        "tag": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9]+)?$" },
+        "pullPolicy": { "enum": ["Always", "IfNotPresent", "Never"] }
+      }
+    },
+    "hostname": {
+      "description": "Public HTTPS URL ending with relativePath, e.g. https://host/auth (becomes the token issuer), or empty for development.",
+      "type": "string",
+      "pattern": "^$|^https://[^/]+/.+[^/]$"
+    },
+    "relativePath": { "type": "string", "pattern": "^/([a-z0-9-]+(/[a-z0-9-]+)*)?$" },
+    "admin": {
+      "type": "object",
+      "required": ["username"],
+      "additionalProperties": false,
+      "properties": { "username": { "type": "string", "minLength": 1 } }
+    },
+    "database": {
+      "type": "object",
+      "required": ["host", "port", "name", "secretName", "poolMaxSize"],
+      "additionalProperties": false,
+      "properties": {
+        "host": { "type": "string", "minLength": 1 },
+        "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
+        "name": { "type": "string", "pattern": "^[a-z_][a-z0-9_]{0,62}$" },
+        "secretName": { "type": "string", "minLength": 1 },
+        "poolMaxSize": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "realm": {
+      "type": "object",
+      "required": ["web"],
+      "additionalProperties": false,
+      "properties": {
+        "web": {
+          "type": "object",
+          "required": ["redirectUris", "webOrigins", "postLogoutRedirectUris"],
+          "additionalProperties": false,
+          "properties": {
+            "redirectUris": { "type": "array", "items": { "type": "string", "pattern": "^https?://[^*\\s]+$|^https?://[^\\s]+/\\*$" } },
+            "webOrigins": { "type": "array", "items": { "type": "string", "pattern": "^https?://[^/\\s*]+$" } },
+            "postLogoutRedirectUris": { "type": "array", "items": { "type": "string", "pattern": "^https?://[^\\s#]+$" } }
+          }
+        }
+      }
+    },
+    "service": {
+      "type": "object",
+      "required": ["port"],
+      "additionalProperties": false,
+      "properties": { "port": { "type": "integer", "minimum": 1, "maximum": 65535 } }
+    },
+    "logLevel": { "enum": ["trace", "debug", "info", "warn", "error"] },
+    "jvm": {
+      "type": "object",
+      "required": ["maxRamPercentage", "initialRamPercentage"],
+      "additionalProperties": false,
+      "properties": {
+        "maxRamPercentage": { "type": "integer", "minimum": 10, "maximum": 80 },
+        "initialRamPercentage": { "type": "integer", "minimum": 1, "maximum": 80 }
+      }
+    },
+    "resources": { "type": "object" },
+    "probes": {
+      "type": "object",
+      "required": ["startupFailureThreshold"],
+      "additionalProperties": false,
+      "properties": { "startupFailureThreshold": { "type": "integer", "minimum": 1 } }
+    }
+  }
+}

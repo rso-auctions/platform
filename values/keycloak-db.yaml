@@ -1,0 +1,4 @@
+# Database of Keycloak. The keycloak chart (values/keycloak.yaml) points at it:
+# jdbc:postgresql://keycloak-db:5432/keycloak, user keycloak, password from Secret keycloak-db (key password).
+database: keycloak
+username: keycloak

@@ -1,0 +1,15 @@
+# Keycloak with the rso-auctions realm (chart helm/keycloak). Database: release keycloak-db (values/keycloak-db.yaml).
+
+# No public address until the API gateway exists: Keycloak is reached with kubectl port-forward, so the issuer follows
+# the request. The gateway step sets the public URL here (e.g. https://<host>/auth).
+hostname: ""
+
+realm:
+  web:
+    # The Angular dev server (ng serve). The gateway step adds the public address of the app.
+    redirectUris:
+      - http://localhost:4200/*
+    webOrigins:
+      - http://localhost:4200
+    postLogoutRedirectUris:
+      - http://localhost:4200/

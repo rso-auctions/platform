@@ -1,0 +1,51 @@
+# Defaults of the keycloak chart. Instance values: values/keycloak.yaml in this repository.
+
+image:
+  repository: quay.io/keycloak/keycloak
+  tag: "26.8.2"
+  pullPolicy: IfNotPresent
+
+# Public URL of Keycloak, ending with relativePath, e.g. https://auctions.example.com/auth. It becomes the issuer
+# of all tokens. Empty: no public address yet (development through kubectl port-forward), hostname checks are off.
+hostname: ""
+# Path prefix of all endpoints, so the gateway can route /auth to Keycloak next to the services.
+relativePath: /auth
+
+admin:
+  # Bootstrap administrator of the master realm; the password is generated (Secret <release>-admin).
+  username: admin
+
+database:
+  host: keycloak-db
+  port: 5432
+  name: keycloak
+  # Secret of the database instance (platform postgres chart), keys username and password.
+  secretName: keycloak-db
+  poolMaxSize: 20
+
+# The rso-auctions realm (files/rso-auctions-realm.json): addresses of the Angular app, client auction-web.
+realm:
+  web:
+    redirectUris: []
+    webOrigins: []
+    postLogoutRedirectUris: []
+
+service:
+  port: 8080
+
+logLevel: info
+
+jvm:
+  maxRamPercentage: 50
+  initialRamPercentage: 25
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 768Mi
+  limits:
+    memory: 1Gi
+
+probes:
+  # 10 s per attempt: the first start builds Keycloak and creates its schema, which takes minutes on a small node.
+  startupFailureThreshold: 60

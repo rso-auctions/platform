@@ -1,0 +1,143 @@
+{{- if and .Values.hostname (not (hasSuffix .Values.relativePath .Values.hostname)) }}
+{{- fail (printf "hostname must end with relativePath (%s): it is the public URL Keycloak is served at" .Values.relativePath) }}
+{{- end }}
+# One replica with a local cache (no cluster). User sessions are stored in the database (persistent sessions, the
+# default since Keycloak 26) and survive a restart. Recreate, so two pods never run database migrations at once.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "keycloak.name" . }}
+  labels:
+    {{- include "keycloak.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "keycloak.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "keycloak.labels" . | nindent 8 }}
+      annotations:
+        # A changed realm file restarts the pod; note that the import never overwrites an existing realm.
+        checksum/realm: {{ include (print $.Template.BasePath "/realm-configmap.yaml") . | sha256sum }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        # The keycloak user of the official image (uid 1000, group 0).
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 0
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: keycloak
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          # `start` (production mode) without --optimized: Keycloak applies the build options (database, health,
+          # metrics, path) at every start, a few seconds more but no custom image to build and publish.
+          args: [start, --import-realm]
+          env:
+            - name: KC_DB
+              value: postgres
+            - name: KC_DB_URL
+              value: {{ printf "jdbc:postgresql://%s:%d/%s" .Values.database.host (int .Values.database.port) .Values.database.name | quote }}
+            - name: KC_DB_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.database.secretName }}
+                  key: username
+            - name: KC_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.database.secretName }}
+                  key: password
+            - name: KC_DB_POOL_MAX_SIZE
+              value: {{ .Values.database.poolMaxSize | quote }}
+            - name: KC_BOOTSTRAP_ADMIN_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "keycloak.name" . }}-admin
+                  key: username
+            - name: KC_BOOTSTRAP_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "keycloak.name" . }}-admin
+                  key: password
+            # TLS ends at the gateway; Keycloak speaks plain HTTP inside the cluster and trusts X-Forwarded-*.
+            - name: KC_HTTP_ENABLED
+              value: "true"
+            - name: KC_PROXY_HEADERS
+              value: xforwarded
+            - name: KC_HTTP_RELATIVE_PATH
+              value: {{ .Values.relativePath | quote }}
+            {{- if .Values.hostname }}
+            - name: KC_HOSTNAME
+              value: {{ .Values.hostname | quote }}
+            # Calls from inside the cluster (the services' OIDC discovery and JWKS at http://keycloak:8080/auth)
+            # get back-channel URLs inside the cluster too, instead of going out through the public address.
+            - name: KC_HOSTNAME_BACKCHANNEL_DYNAMIC
+              value: "true"
+            {{- else }}
+            # No public address yet: the issuer follows the request (port-forward), which only suits development.
+            - name: KC_HOSTNAME_STRICT
+              value: "false"
+            {{- end }}
+            - name: KC_HEALTH_ENABLED
+              value: "true"
+            - name: KC_METRICS_ENABLED
+              value: "true"
+            # One replica: no cluster, no JGroups discovery.
+            - name: KC_CACHE
+              value: local
+            - name: KC_LOG_LEVEL
+              value: {{ .Values.logLevel | quote }}
+            # Heap share of the memory limit (image default 70 %); the rest is metaspace, threads and buffers.
+            - name: JAVA_OPTS_KC_HEAP
+              value: {{ printf "-XX:MaxRAMPercentage=%d -XX:InitialRAMPercentage=%d" (int .Values.jvm.maxRamPercentage) (int .Values.jvm.initialRamPercentage) | quote }}
+          ports:
+            # The management port serves health and metrics under the same relative path (e.g. /auth/health/ready).
+            - name: http
+              containerPort: 8080
+            - name: management
+              containerPort: 9000
+          securityContext:
+            allowPrivilegeEscalation: false
+            # Not read-only: the startup build writes into /opt/keycloak/lib.
+            readOnlyRootFilesystem: false
+            capabilities:
+              drop: [ALL]
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          startupProbe:
+            httpGet:
+              path: {{ .Values.relativePath | trimSuffix "/" }}/health/started
+              port: management
+            periodSeconds: 10
+            failureThreshold: {{ .Values.probes.startupFailureThreshold }}
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: {{ .Values.relativePath | trimSuffix "/" }}/health/live
+              port: management
+            periodSeconds: 20
+            failureThreshold: 3
+            timeoutSeconds: 5
+          readinessProbe:
+            httpGet:
+              path: {{ .Values.relativePath | trimSuffix "/" }}/health/ready
+              port: management
+            periodSeconds: 10
+            failureThreshold: 3
+            timeoutSeconds: 5
+          volumeMounts:
+            - name: realm
+              mountPath: /opt/keycloak/data/import
+              readOnly: true
+      volumes:
+        - name: realm
+          configMap:
+            name: {{ include "keycloak.name" . }}-realm
