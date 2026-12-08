@@ -1,0 +1,14 @@
+# Cluster-wide: the controller (Envoy Gateway) and the EnvoyProxy settings below apply to every Gateway of this class.
+apiVersion: gateway.networking.k8s.io/v1
+kind: GatewayClass
+metadata:
+  name: {{ .Values.gatewayClassName }}
+  labels:
+    {{- include "edge.labels" . | nindent 4 }}
+spec:
+  controllerName: gateway.envoyproxy.io/gatewayclass-controller
+  parametersRef:
+    group: gateway.envoyproxy.io
+    kind: EnvoyProxy
+    name: {{ .Release.Name }}-proxy
+    namespace: {{ .Release.Namespace }}

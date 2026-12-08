@@ -1,0 +1,6 @@
+# Local kind cluster: sslip.io resolves every *.127-0-0-1.sslip.io name to 127.0.0.1, so the tenant hosts work in
+# the browser through a port-forward of the gateway (see the README), without any DNS setup.
+baseDomain: auctions.127-0-0-1.sslip.io
+proxy:
+  service:
+    type: ClusterIP

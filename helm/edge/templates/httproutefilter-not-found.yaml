@@ -1,0 +1,11 @@
+# A plain 404 answered by Envoy itself, for paths the routes match but must not pass on (route-tenants.yaml).
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: HTTPRouteFilter
+metadata:
+  name: {{ .Release.Name }}-not-found
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "edge.labels" . | nindent 4 }}
+spec:
+  directResponse:
+    statusCode: 404

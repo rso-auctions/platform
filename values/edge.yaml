@@ -1,0 +1,6 @@
+# Gateway, tenant hosts and routes (chart helm/edge). Environment-specific: values/edge-kind.yaml, values/edge-aks.yaml.
+
+# Same list as the services' rso.tenants.ids.
+tenants:
+  - avto
+  - tech

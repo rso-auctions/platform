@@ -1,0 +1,12 @@
+# Envoy Gateway controller, from the official chart oci://docker.io/envoyproxy/gateway-helm (version pinned in the
+# README), in its own namespace envoy-gateway-system. It also installs the Gateway API CRDs.
+# Only values that differ from the chart defaults.
+deployment:
+  envoyGateway:
+    resources:
+      # Chart default: 256Mi request, 1Gi limit, far more than a handful of routes need on the small cluster.
+      requests:
+        cpu: 50m
+        memory: 128Mi
+      limits:
+        memory: 384Mi

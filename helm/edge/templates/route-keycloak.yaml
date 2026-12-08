@@ -1,0 +1,33 @@
+# Keycloak on the base domain. Only the rso-auctions realm (sign-in, tokens, keys) and the static resources of its
+# pages are public; the admin console and the master realm stay reachable only through a port-forward.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: keycloak
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "edge.labels" . | nindent 4 }}
+spec:
+  parentRefs:
+    - name: {{ .Release.Name }}
+  hostnames:
+    - {{ include "edge.baseDomain" . | quote }}
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /auth/realms/rso-auctions
+        - path:
+            type: PathPrefix
+            value: /auth/resources
+      filters:
+        # Keycloak builds its URLs (token issuer, redirects) from X-Forwarded-Host; the client's value is already
+        # removed (clienttrafficpolicy.yaml), so the gateway sets the public host. Envoy sets X-Forwarded-Proto.
+        - type: RequestHeaderModifier
+          requestHeaderModifier:
+            set:
+              - name: X-Forwarded-Host
+                value: {{ include "edge.baseDomain" . | quote }}
+      backendRefs:
+        - name: {{ .Values.backends.keycloak.service }}
+          port: {{ .Values.backends.keycloak.port }}

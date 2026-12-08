@@ -1,0 +1,58 @@
+{{- /*
+  One route per tenant on <tenant>.<baseDomain> (an underscore in the tenant id becomes a hyphen in the host name).
+  The gateway sets X-Tenant-Id from the host; a client's value is already removed (clienttrafficpolicy.yaml). The
+  services trust this header, so it must never come from outside.
+
+  Quarkus' own endpoints under <pathPrefix>/q (health with its check details, ...) get 404, except the ones listed in
+  backends.publicQuarkusEndpoints. The longest matching path prefix wins, so those rules take precedence.
+*/ -}}
+{{- $root := . -}}
+{{- range $tenant := .Values.tenants }}
+{{- $label := $tenant | replace "_" "-" }}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: tenant-{{ $label }}
+  namespace: {{ $root.Release.Namespace }}
+  labels:
+    {{- include "edge.labels" $root | nindent 4 }}
+    rso-auctions/tenant: {{ $tenant | quote }}
+spec:
+  parentRefs:
+    - name: {{ $root.Release.Name }}
+  hostnames:
+    - {{ printf "%s.%s" $label (include "edge.baseDomain" $root) | quote }}
+  rules:
+    {{- range $name, $backend := $root.Values.backends.services }}
+    # {{ $name }}
+    - matches:
+        - path:
+            type: PathPrefix
+            value: {{ $backend.pathPrefix }}
+        {{- range $endpoint := $root.Values.backends.publicQuarkusEndpoints }}
+        - path:
+            type: PathPrefix
+            value: {{ printf "%s/q/%s" $backend.pathPrefix $endpoint }}
+        {{- end }}
+      filters:
+        - type: RequestHeaderModifier
+          requestHeaderModifier:
+            set:
+              - name: X-Tenant-Id
+                value: {{ $tenant | quote }}
+      backendRefs:
+        - name: {{ $backend.service }}
+          port: {{ $backend.port }}
+    - matches:
+        - path:
+            type: PathPrefix
+            value: {{ $backend.pathPrefix }}/q
+      filters:
+        - type: ExtensionRef
+          extensionRef:
+            group: gateway.envoyproxy.io
+            kind: HTTPRouteFilter
+            name: {{ $root.Release.Name }}-not-found
+    {{- end }}
+{{- end }}

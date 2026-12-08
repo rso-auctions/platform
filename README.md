@@ -1,12 +1,13 @@
 # platform
 
 Shared infrastructure of the [RSO Auctions](https://github.com/rso-auctions) platform, deployed to the Kubernetes
-cluster next to the services: databases, NATS JetStream and Keycloak now; Envoy Gateway follows.
+cluster next to the services: databases, NATS JetStream, Keycloak and the Envoy Gateway entry point.
 
 | Component | Chart | Instances |
 | --- | --- | --- |
 | PostgreSQL 18 | [`helm/postgres`](helm/postgres) | `catalog-db` ([`values/catalog-db.yaml`](values/catalog-db.yaml)), `auction-db` ([`values/auction-db.yaml`](values/auction-db.yaml)), `keycloak-db` ([`values/keycloak-db.yaml`](values/keycloak-db.yaml)) |
 | NATS 2.15 with JetStream | official chart `nats/nats` 2.15.3 | `nats` ([`values/nats.yaml`](values/nats.yaml)) |
+| Envoy Gateway 1.10 (Gateway API) | official chart `oci://docker.io/envoyproxy/gateway-helm` 1.10.0, and [`helm/edge`](helm/edge) | `envoy-gateway` in namespace `envoy-gateway-system` ([`values/envoy-gateway.yaml`](values/envoy-gateway.yaml)); `edge` ([`values/edge.yaml`](values/edge.yaml) with [`edge-kind.yaml`](values/edge-kind.yaml) or [`edge-aks.yaml`](values/edge-aks.yaml)) |
 | Keycloak 26.8 | [`helm/keycloak`](helm/keycloak) | `keycloak` ([`values/keycloak.yaml`](values/keycloak.yaml)) with its database `keycloak-db` ([`values/keycloak-db.yaml`](values/keycloak-db.yaml), `postgres` chart) |
 
 Every service has its own database (database per service): one release of the `postgres` chart per service, in the
@@ -265,6 +266,87 @@ helm uninstall keycloak keycloak-db -n rso
 kubectl delete pvc/data-keycloak-db-0 secret/keycloak-db secret/keycloak-admin -n rso
 ```
 
+## Envoy Gateway
+
+The only entry point from outside. Envoy Gateway is a controller for the Kubernetes Gateway API: the official chart
+installs the controller and the Gateway API CRDs (namespace `envoy-gateway-system`); our chart `edge` describes the
+entry point itself, and the controller turns it into Envoy proxy pods and a Service.
+
+| Resource (chart `edge`) | Content |
+| --- | --- |
+| GatewayClass `rso-auctions` | Envoy Gateway as the controller, with the proxy settings below |
+| EnvoyProxy `edge-proxy` | one Envoy pod (64 MiB request, 256 MiB limit); its Service is a `LoadBalancer` with a public IP on AKS and `ClusterIP` on kind |
+| Gateway `edge` | one HTTP listener on port 80 for all hosts; routes only from the namespace `rso` |
+| HTTPRoute `keycloak` | `<baseDomain>/auth/realms/rso-auctions/…` and `/auth/resources/…` → Keycloak |
+| HTTPRoute `tenant-<tenant>` | `<tenant>.<baseDomain>/catalog/…` → catalog-service, `/auction/…` → auction-service, with `X-Tenant-Id: <tenant>`; Quarkus' own endpoints (`/catalog/q/…`, `/auction/q/…`) only for OpenAPI and Swagger UI |
+| HTTPRouteFilter `edge-not-found` | a `404` answered by Envoy, for the other `/q/…` endpoints (health with its check details) |
+| ClientTrafficPolicy `edge` | removes headers that only the gateway may set from every request, before routing |
+
+**Tenants by host.** Every tenant (auction house) has its own host, `<tenant>.<baseDomain>` (`avto.auctions.…`,
+`tech.auctions.…`; an underscore in a tenant id becomes a hyphen). Its route sets `X-Tenant-Id` to the tenant; the
+services trust this header, so it can only come from the gateway. A host that belongs to no tenant gets `404`. The
+tenant list in [`values/edge.yaml`](values/edge.yaml) must match `rso.tenants.ids` of both services (their
+`values-dev.yaml` and `values-prod.yaml`); a new tenant means adding it in all of them. Tenant ids follow the same
+rule everywhere (`[a-z]([a-z0-9_]{0,29}[a-z0-9])?`), so every id is a valid host name. Together with the `tenant` claim of the
+Keycloak token (checked by the services in a later step), a user of one auction house cannot reach another.
+
+**Keycloak on the base domain.** Only the realm `rso-auctions` (sign-in pages, tokens, keys) and the static
+resources of its pages are routed; the admin console (`/auth/admin`) and the `master` realm are not reachable through
+the gateway (`404`), only through a port-forward. Keycloak builds its URLs (token issuer, redirects, links in
+emails) from the `X-Forwarded-*` headers, so the route sets `X-Forwarded-Host` to the base domain; Envoy sets
+`X-Forwarded-Proto` and adds the real client IP to `X-Forwarded-For`.
+
+**Headers only the gateway sets.** Envoy passes most request headers on as the client sent them, so the
+ClientTrafficPolicy removes `Forwarded`, `X-Forwarded-For/-Host/-Port/-Prefix/-Proto/-Server`, `X-Real-IP` and
+`X-Tenant-Id` from every request first; a client can then neither change Keycloak's URLs nor fake its IP or tenant.
+Once Keycloak has its fixed public URL (`hostname`, with HTTPS), it no longer depends on these headers for its URLs.
+
+**Quarkus endpoints.** Under `/<service>/q/` only `openapi` and `swagger-ui` are public
+(`backends.publicQuarkusEndpoints`); health and anything added later get `404` from the gateway. The Kubernetes
+probes call the pods directly, so they are not affected.
+
+**Paths stay unchanged.** Each service serves everything under its own prefix (`quarkus.http.root-path`: `/catalog`,
+`/auction`; Keycloak `/auth`), so the gateway needs no rewriting and the services' OpenAPI documents keep working.
+
+**Domain.** `baseDomain` is the project's address, `auctions.<own domain>`, with two DNS records pointing at the
+gateway's public IP: `auctions.<domain>` and `*.auctions.<domain>`. Until the domain exists, `values/edge-aks.yaml`
+leaves it empty and the install on AKS fails on purpose. On kind it is `auctions.127-0-0-1.sslip.io`: the public DNS
+service sslip.io answers every `*.127-0-0-1.sslip.io` name with `127.0.0.1`, so the tenant hosts work without any
+DNS setup. Some routers and DNS filters (DNS-rebinding protection) refuse such answers; then `curl` with
+`--resolve avto.auctions.127-0-0-1.sslip.io:8080:127.0.0.1` or a line per host in `/etc/hosts` does the same.
+
+**Not yet** (later steps): HTTPS with certificates from cert-manager (with the domain), JWT validation and rate
+limits on the gateway, the Angular app on `/`, longer timeouts for the live prices (SSE), routes for a premium
+tenant's namespace, and limiting which pods may reach the services directly (NetworkPolicies; see NATS above for the
+missing policy engine on AKS).
+
+**Trying it on kind** (after deploying everything below and the two services):
+
+```shell
+SVC=$(kubectl get svc -n envoy-gateway-system -l gateway.envoyproxy.io/owning-gateway-name=edge -o name --context kind-rso)
+kubectl port-forward -n envoy-gateway-system $SVC 8080:80 --context kind-rso
+curl http://avto.auctions.127-0-0-1.sslip.io:8080/catalog/api/v1/categories
+curl http://tech.auctions.127-0-0-1.sslip.io:8080/auction/api/v1/auctions
+curl http://auctions.127-0-0-1.sslip.io:8080/auth/realms/rso-auctions/.well-known/openid-configuration
+```
+
+The API works on any local port. Keycloak's sign-in in a browser needs the gateway on port 80: the gateway gives
+Keycloak the base domain without a port (`X-Forwarded-Host`), so its pages and redirects point at port 80:
+`sudo kubectl port-forward -n envoy-gateway-system $SVC 80:80 --context kind-rso`.
+
+**Upgrading Envoy Gateway:** read the release notes, then upgrade the CRDs first (Envoy Gateway's and the Gateway API
+ones, experimental channel as in the first install), because Helm installs a chart's CRDs only once and never
+upgrades them; then change `--version` in the commands below and in this README and run them:
+
+```shell
+helm template eg-crds oci://docker.io/envoyproxy/gateway-crds-helm --version <new version> \
+  --set crds.gatewayAPI.enabled=true --set crds.envoyGateway.enabled=true \
+  | kubectl apply --server-side --force-conflicts -f - --context <context>
+```
+
+**Removing it:** `helm uninstall edge -n rso` and `helm uninstall envoy-gateway -n envoy-gateway-system`. The CRDs
+stay in the cluster (Helm does not delete them); on AKS the public IP of the gateway is released with the Service.
+
 ## Deploying
 
 Requirements: `kubectl` and `helm`, with the right cluster selected via `--kube-context`, and the NATS chart
@@ -283,6 +365,9 @@ for db in catalog-db auction-db keycloak-db; do
 done
 helm upgrade --install nats nats/nats --version 2.15.3 -f values/nats.yaml --kube-context kind-rso -n rso --create-namespace --wait
 helm upgrade --install keycloak helm/keycloak -f values/keycloak.yaml --kube-context kind-rso -n rso --wait --timeout 10m
+helm upgrade --install envoy-gateway oci://docker.io/envoyproxy/gateway-helm --version 1.10.0 -f values/envoy-gateway.yaml \
+  --kube-context kind-rso -n envoy-gateway-system --create-namespace --wait
+helm upgrade --install edge helm/edge -f values/edge.yaml -f values/edge-kind.yaml --kube-context kind-rso -n rso --wait
 ```
 
 AKS (`rso-cluster`; fetch the credentials once with `az aks get-credentials -g rso-rg -n rso-cluster`):
@@ -293,6 +378,9 @@ for db in catalog-db auction-db keycloak-db; do
 done
 helm upgrade --install nats nats/nats --version 2.15.3 -f values/nats.yaml --kube-context rso-cluster -n rso --create-namespace --wait
 helm upgrade --install keycloak helm/keycloak -f values/keycloak.yaml --kube-context rso-cluster -n rso --wait --timeout 10m
+helm upgrade --install envoy-gateway oci://docker.io/envoyproxy/gateway-helm --version 1.10.0 -f values/envoy-gateway.yaml \
+  --kube-context rso-cluster -n envoy-gateway-system --create-namespace --wait
+helm upgrade --install edge helm/edge -f values/edge.yaml -f values/edge-aks.yaml --kube-context rso-cluster -n rso --wait
 ```
 
 To move to a newer NATS version, change `--version` in both commands and the version in this README together, after

@@ -1,0 +1,7 @@
+# AKS: a public IP through an Azure load balancer. baseDomain is set once the domain exists
+# (auctions.<domain>, with a wildcard DNS record *.auctions.<domain> and one for auctions.<domain>
+# pointing at the gateway's IP); until then the install fails on purpose.
+baseDomain: ""
+proxy:
+  service:
+    type: LoadBalancer

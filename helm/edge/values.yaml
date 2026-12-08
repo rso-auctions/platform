@@ -1,0 +1,44 @@
+# Defaults of the edge chart. Instance values: values/edge*.yaml in this repository.
+
+# Public base domain (e.g. auctions.example.me): Keycloak on it, every tenant on <tenant>.<baseDomain>. Required.
+baseDomain: ""
+
+# Tenant ids, the same list as the services' rso.tenants.ids. Each gets a host and the X-Tenant-Id header.
+tenants: []
+
+gatewayClassName: rso-auctions
+
+# Services behind the gateway, in the release namespace. Each service serves everything under its own path prefix
+# (quarkus.http.root-path), so the gateway passes the path through unchanged.
+backends:
+  services:
+    catalog:
+      pathPrefix: /catalog
+      service: catalog-service
+      port: 8080
+    auction:
+      pathPrefix: /auction
+      service: auction-service
+      port: 8080
+  # Quarkus' own endpoints (<pathPrefix>/q/<name>) that stay public; the rest (health, ...) gets 404 on the gateway.
+  # The probes reach health directly on the pods.
+  publicQuarkusEndpoints:
+    - openapi
+    - swagger-ui
+  keycloak:
+    service: keycloak
+    port: 8080
+
+# The Envoy proxy pods.
+proxy:
+  replicas: 1
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      memory: 256Mi
+  service:
+    # LoadBalancer on AKS (a public IP); ClusterIP on kind, reached with a port-forward.
+    type: LoadBalancer
+    annotations: {}

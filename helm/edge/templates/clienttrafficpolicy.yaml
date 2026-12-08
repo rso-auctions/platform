@@ -1,0 +1,28 @@
+# Headers that only the gateway may set. Envoy removes a client's values before routing and before its own header
+# handling: Keycloak builds its URLs (token issuer, redirects, links in emails) from X-Forwarded-Host/-Port/-Prefix
+# and logs the client IP from X-Forwarded-For; the services trust X-Tenant-Id. Envoy then adds the real client IP to
+# X-Forwarded-For and sets X-Forwarded-Proto itself; the routes set X-Forwarded-Host and X-Tenant-Id.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: ClientTrafficPolicy
+metadata:
+  name: {{ .Release.Name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "edge.labels" . | nindent 4 }}
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: {{ .Release.Name }}
+  headers:
+    earlyRequestHeaders:
+      remove:
+        - Forwarded
+        - X-Forwarded-For
+        - X-Forwarded-Host
+        - X-Forwarded-Port
+        - X-Forwarded-Prefix
+        - X-Forwarded-Proto
+        - X-Forwarded-Server
+        - X-Real-IP
+        - X-Tenant-Id

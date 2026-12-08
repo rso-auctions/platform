@@ -1,0 +1,24 @@
+# The Envoy pods that carry the traffic (the controller creates them in its own namespace).
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: EnvoyProxy
+metadata:
+  name: {{ .Release.Name }}-proxy
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "edge.labels" . | nindent 4 }}
+spec:
+  provider:
+    type: Kubernetes
+    kubernetes:
+      envoyDeployment:
+        replicas: {{ .Values.proxy.replicas }}
+        container:
+          resources:
+            {{- toYaml .Values.proxy.resources | nindent 12 }}
+      # externalTrafficPolicy is Local by default: the client IP reaches Envoy unchanged (X-Forwarded-For).
+      envoyService:
+        type: {{ .Values.proxy.service.type }}
+        {{- with .Values.proxy.service.annotations }}
+        annotations:
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
