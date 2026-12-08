@@ -8,7 +8,7 @@ cluster next to the services: databases, NATS JetStream, Keycloak and the Envoy 
 | PostgreSQL 18 | [`helm/postgres`](helm/postgres) | `catalog-db` ([`values/catalog-db.yaml`](values/catalog-db.yaml)), `auction-db` ([`values/auction-db.yaml`](values/auction-db.yaml)), `keycloak-db` ([`values/keycloak-db.yaml`](values/keycloak-db.yaml)) |
 | NATS 2.15 with JetStream | official chart `nats/nats` 2.15.3 | `nats` ([`values/nats.yaml`](values/nats.yaml)) |
 | Envoy Gateway 1.10 (Gateway API) | official chart `oci://docker.io/envoyproxy/gateway-helm` 1.10.0, and [`helm/edge`](helm/edge) | `envoy-gateway` in namespace `envoy-gateway-system` ([`values/envoy-gateway.yaml`](values/envoy-gateway.yaml)); `edge` ([`values/edge.yaml`](values/edge.yaml) with [`edge-kind.yaml`](values/edge-kind.yaml) or [`edge-aks.yaml`](values/edge-aks.yaml)) |
-| Keycloak 26.8 | [`helm/keycloak`](helm/keycloak) | `keycloak` ([`values/keycloak.yaml`](values/keycloak.yaml)) with its database `keycloak-db` ([`values/keycloak-db.yaml`](values/keycloak-db.yaml), `postgres` chart) |
+| Keycloak 26.8 | [`helm/keycloak`](helm/keycloak) | `keycloak` ([`values/keycloak.yaml`](values/keycloak.yaml), on kind with [`keycloak-kind.yaml`](values/keycloak-kind.yaml)) with its database `keycloak-db` ([`values/keycloak-db.yaml`](values/keycloak-db.yaml), `postgres` chart) |
 
 Every service has its own database (database per service): one release of the `postgres` chart per service, in the
 same namespace as the service (`rso`).
@@ -195,9 +195,17 @@ A release named `keycloak` creates:
 - No self-registration: an administrator creates users (and sets their tenant). Brute-force protection is on;
   passwords need at least 10 characters.
 
+**Addresses of the app** (`realm.web.*`: redirect URIs, web origins, post-logout redirects of the client
+`auction-web`). [`values/keycloak.yaml`](values/keycloak.yaml) allows the Angular dev server
+(`http://localhost:4200`); [`values/keycloak-kind.yaml`](values/keycloak-kind.yaml) adds the tenant hosts of the
+kind gateway (`http://<tenant>.auctions.127-0-0-1.sslip.io`), one entry per tenant, because Keycloak allows no
+wildcard in the host name. A new tenant needs its entries there as well as in `values/edge.yaml`. The AKS hosts
+come with the domain.
+
 **The realm file is imported only if the realm does not exist yet.** A later change of the file (or of
 `realm.web.*` in the values) restarts the pod but does not change the existing realm; change it in the admin
-console as well, or, on a development cluster, start over (below).
+console as well (Clients → `auction-web` → Valid redirect URIs, Valid post logout redirect URIs, Web origins), or,
+on a development cluster, start over (below).
 
 **Address.** Until the API gateway exists, Keycloak is reached with a port-forward, and `hostname` is empty: the
 token issuer follows the request (`http://localhost:8080/auth/realms/rso-auctions`), which only suits development.
@@ -278,7 +286,7 @@ entry point itself, and the controller turns it into Envoy proxy pods and a Serv
 | EnvoyProxy `edge-proxy` | one Envoy pod (64 MiB request, 256 MiB limit); its Service is a `LoadBalancer` with a public IP on AKS and `ClusterIP` on kind |
 | Gateway `edge` | one HTTP listener on port 80 for all hosts; routes only from the namespace `rso` |
 | HTTPRoute `keycloak` | `<baseDomain>/auth/realms/rso-auctions/…` and `/auth/resources/…` → Keycloak |
-| HTTPRoute `tenant-<tenant>` | `<tenant>.<baseDomain>/catalog/…` → catalog-service, `/auction/…` → auction-service, with `X-Tenant-Id: <tenant>`; Quarkus' own endpoints (`/catalog/q/…`, `/auction/q/…`) only for OpenAPI and Swagger UI |
+| HTTPRoute `tenant-<tenant>` | `<tenant>.<baseDomain>/catalog/…` → catalog-service, `/auction/…` → auction-service, with `X-Tenant-Id: <tenant>`; Quarkus' own endpoints (`/catalog/q/…`, `/auction/q/…`) only for OpenAPI and Swagger UI; everything else (`/`, `/racun`, …) → auction-web, the Angular app |
 | HTTPRouteFilter `edge-not-found` | a `404` answered by Envoy, for the other `/q/…` endpoints (health with its check details) |
 | ClientTrafficPolicy `edge` | removes headers that only the gateway may set from every request, before routing |
 
@@ -316,7 +324,7 @@ DNS setup. Some routers and DNS filters (DNS-rebinding protection) refuse such a
 `--resolve avto.auctions.127-0-0-1.sslip.io:8080:127.0.0.1` or a line per host in `/etc/hosts` does the same.
 
 **Not yet** (later steps): HTTPS with certificates from cert-manager (with the domain), JWT validation and rate
-limits on the gateway, the Angular app on `/`, longer timeouts for the live prices (SSE), routes for a premium
+limits on the gateway, longer timeouts for the live prices (SSE), routes for a premium
 tenant's namespace, and limiting which pods may reach the services directly (NetworkPolicies; see NATS above for the
 missing policy engine on AKS).
 
@@ -364,7 +372,7 @@ for db in catalog-db auction-db keycloak-db; do
   helm upgrade --install $db helm/postgres -f values/$db.yaml --kube-context kind-rso -n rso --create-namespace --wait
 done
 helm upgrade --install nats nats/nats --version 2.15.3 -f values/nats.yaml --kube-context kind-rso -n rso --create-namespace --wait
-helm upgrade --install keycloak helm/keycloak -f values/keycloak.yaml --kube-context kind-rso -n rso --wait --timeout 10m
+helm upgrade --install keycloak helm/keycloak -f values/keycloak.yaml -f values/keycloak-kind.yaml --kube-context kind-rso -n rso --wait --timeout 10m
 helm upgrade --install envoy-gateway oci://docker.io/envoyproxy/gateway-helm --version 1.10.0 -f values/envoy-gateway.yaml \
   --kube-context kind-rso -n envoy-gateway-system --create-namespace --wait
 helm upgrade --install edge helm/edge -f values/edge.yaml -f values/edge-kind.yaml --kube-context kind-rso -n rso --wait
@@ -386,7 +394,7 @@ helm upgrade --install edge helm/edge -f values/edge.yaml -f values/edge-aks.yam
 To move to a newer NATS version, change `--version` in both commands and the version in this README together, after
 reading the chart's release notes.
 
-Then install the services from their own repositories ([catalog-service](https://github.com/rso-auctions/catalog-service#kubernetes-helm), [auction-service](https://github.com/rso-auctions/auction-service#kubernetes-helm)).
+Then install the services and the web app from their own repositories ([catalog-service](https://github.com/rso-auctions/catalog-service#kubernetes-helm), [auction-service](https://github.com/rso-auctions/auction-service#kubernetes-helm), [auction-web](https://github.com/rso-auctions/auction-web#kubernetes-helm)). The gateway routes `/` of every tenant host to the Service `auction-web` (`backends.web` in [`helm/edge/values.yaml`](helm/edge/values.yaml)); until it is installed, those paths answer `500`.
 
 A quick check from inside the database pod:
 

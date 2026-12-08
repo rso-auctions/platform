@@ -6,7 +6,8 @@ hostname: ""
 
 realm:
   web:
-    # The Angular dev server (ng serve). The app's public addresses come with the app on the gateway.
+    # The Angular dev server (ng serve). The tenant hosts of each cluster are in values/keycloak-<cluster>.yaml;
+    # Helm replaces lists, so those files repeat these entries.
     redirectUris:
       - http://localhost:4200/*
     webOrigins:

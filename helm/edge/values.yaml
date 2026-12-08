@@ -28,6 +28,10 @@ backends:
   keycloak:
     service: keycloak
     port: 8080
+  # The web app (auction-web) on / of every tenant host: everything no service's path prefix matches.
+  web:
+    service: auction-web
+    port: 8080
 
 # The Envoy proxy pods.
 proxy:

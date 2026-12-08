@@ -5,6 +5,9 @@
 
   Quarkus' own endpoints under <pathPrefix>/q (health with its check details, ...) get 404, except the ones listed in
   backends.publicQuarkusEndpoints. The longest matching path prefix wins, so those rules take precedence.
+
+  Everything else (/, /racun, /config.json, ...) goes to the web app, which needs no tenant header: it reads the
+  tenant from the host itself.
 */ -}}
 {{- $root := . -}}
 {{- range $tenant := .Values.tenants }}
@@ -55,4 +58,12 @@ spec:
             kind: HTTPRouteFilter
             name: {{ $root.Release.Name }}-not-found
     {{- end }}
+    # web app
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+      backendRefs:
+        - name: {{ $root.Values.backends.web.service }}
+          port: {{ $root.Values.backends.web.port }}
 {{- end }}
