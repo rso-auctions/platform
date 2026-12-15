@@ -1,7 +1,8 @@
 # platform
 
 Shared infrastructure of the [RSO Auctions](https://github.com/rso-auctions) platform, deployed to the Kubernetes
-cluster next to the services: databases, NATS JetStream, Keycloak and the Envoy Gateway entry point.
+cluster next to the services: databases, NATS JetStream, Keycloak and the Envoy Gateway entry point. The whole
+system also runs on one machine with Docker Compose ([`compose/`](compose), see [Docker Compose](#docker-compose)).
 
 | Component | Chart | Instances |
 | --- | --- | --- |
@@ -354,6 +355,71 @@ helm template eg-crds oci://docker.io/envoyproxy/gateway-crds-helm --version <ne
 
 **Removing it:** `helm uninstall edge -n rso` and `helm uninstall envoy-gateway -n envoy-gateway-system`. The CRDs
 stay in the cluster (Helm does not delete them); on AKS the public IP of the gateway is released with the Service.
+
+## Docker Compose
+
+The whole system on one machine, without Kubernetes, for local development and quick checks:
+[`compose/compose.yaml`](compose/compose.yaml). The same components and versions as in the cluster:
+
+| Service | Content |
+| --- | --- |
+| `catalog-db`, `auction-db`, `keycloak-db` | PostgreSQL 18.7, one per service, data in named volumes |
+| `nats` | NATS 2.15.3 with JetStream (file storage); `localhost:4222` |
+| `keycloak-realm` | renders the realm file from [`helm/keycloak`](helm/keycloak) with [`compose/keycloak-values.yaml`](compose/keycloak-values.yaml) on every start, then exits; the chart stays the only source of the realm |
+| `keycloak` | Keycloak 26.8.2 with the realm `rso-auctions`; its public address is fixed to `http://auctions.localhost:8000/auth`, the admin console is on `http://localhost:8180/auth/admin` (user `admin`, password `admin`) |
+| `catalog-service`, `auction-service`, `auction-web` | images built from the neighbouring checkouts (`../catalog-service`, …), with the tenants `avto` and `tech`; the services with the cluster's memory limit (512 MiB, half of it heap) |
+| `envoy` | Envoy 1.40.2 (the version Envoy Gateway 1.10 runs) on `localhost:8000`, with the same routes and header rules as the gateway in the cluster ([`compose/envoy.yaml`](compose/envoy.yaml)) |
+
+The base domain is `auctions.localhost`, laid out as in the cluster (`auctions.<domain>`): the app of a tenant is
+`http://avto.auctions.localhost:8000` or `http://tech.auctions.localhost:8000`, with the API under `/catalog/…` and
+`/auction/…` of the same host, and Keycloak on `http://auctions.localhost:8000/auth`. The app finds Keycloak on the
+base domain of its host, and app and Keycloak share a site for cookies, so a signed-in user stays signed in across
+reloads. Browsers and curl send every `*.localhost` name to the loopback address themselves, without DNS; tools that
+do not, need a line per host in `/etc/hosts` (`127.0.0.1 avto.auctions.localhost` …). The ports are published on
+`127.0.0.1` only (macOS tries `::1` first; browsers and curl then fall back to `127.0.0.1`). Passwords in the file
+are fixed and meant only for this machine.
+
+**Starting it.** The repositories `catalog-service`, `auction-service` and `auction-web` are checked out next to
+`platform`, with their build requirements: JDK 25 and a `GITHUB_TOKEN` for the `contracts` artifact
+([catalog-service](https://github.com/rso-auctions/catalog-service#requirements)), Node.js 24 or 26
+([auction-web](https://github.com/rso-auctions/auction-web#requirements)). Build the applications first (the images
+take the built files), then start everything:
+
+```shell
+export GITHUB_TOKEN=$(gh auth token)
+(cd ../catalog-service && ./mvnw package -DskipTests)
+(cd ../auction-service && ./mvnw package -DskipTests)
+(cd ../auction-web && npm ci && npm run build)
+docker compose -f compose/compose.yaml up -d --build --wait
+```
+
+The first start takes a minute or two (Keycloak imports the realm). Users are created in the admin console (Users →
+Add user, attribute `tenant` set to `avto` or `tech`, then Credentials), as in the cluster.
+
+**Daily use:** `docker compose -f compose/compose.yaml logs -f catalog-service`; after a change in a service, build it
+again and run `docker compose -f compose/compose.yaml up -d --build catalog-service`. After editing `envoy.yaml`, recreate
+Envoy (`up -d --force-recreate envoy`): a running container keeps reading the old file. To work on a service in
+`quarkus dev` instead, stop its container (`docker compose -f compose/compose.yaml stop catalog-service`); dev mode
+starts its own database with Dev Services and answers on `localhost:8081` (catalog) or `localhost:8082` (auction),
+and `ng serve` in auction-web sends its API calls there. For signing in, `ng serve` expects Keycloak on
+`http://localhost:8080/auth` ([`public/config.json`](https://github.com/rso-auctions/auction-web/blob/dev/public/config.json)),
+the kind cluster's port-forward; this Keycloak is on 8180 instead, so point `keycloak.url` there locally (not to be
+committed) when using it.
+
+**Stopping:** `docker compose -f compose/compose.yaml down` keeps the data; `down -v` deletes all volumes (every
+database and JetStream). A changed realm file reaches Keycloak only through an empty Keycloak database, because the
+realm is imported only if it does not exist yet; to reset just Keycloak (its users too):
+
+```shell
+docker compose -f compose/compose.yaml rm -sf keycloak keycloak-db
+docker volume rm rso-auctions_keycloak-db
+docker compose -f compose/compose.yaml up -d --wait
+```
+
+**Differences from the cluster:** a static Envoy instead of Envoy Gateway, so a new tenant needs a virtual host in
+`envoy.yaml` (as well as `RSO_TENANTS_IDS` in `compose.yaml` and its addresses in `keycloak-values.yaml`); HTTP only;
+one instance of everything; health checks only for the databases and Keycloak, which their dependants wait for
+(Envoy starts without waiting and finds the services once they answer).
 
 ## Deploying
 

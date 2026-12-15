@@ -1,0 +1,181 @@
+# The whole system on one machine with Docker Compose, for local development without Kubernetes (README, Docker
+# Compose). The same components and versions as in the cluster; passwords are fixed, for this machine only.
+#   App:      http://avto.auctions.localhost:8000, http://tech.auctions.localhost:8000 (Envoy, envoy.yaml)
+#   Keycloak: http://auctions.localhost:8000/auth (realm rso-auctions), admin console http://localhost:8180/auth/admin
+# The service images are built from the neighbouring checkouts (../../catalog-service, ...); build the applications
+# first (README).
+name: rso-auctions
+
+x-tenants: &tenants avto,tech
+
+services:
+  catalog-db:
+    image: docker.io/library/postgres:18.7
+    environment:
+      POSTGRES_DB: catalog
+      POSTGRES_USER: catalog
+      POSTGRES_PASSWORD: catalog
+    volumes:
+      - catalog-db:/var/lib/postgresql
+    healthcheck: &pg-health
+      test: [CMD-SHELL, 'pg_isready -q -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  auction-db:
+    image: docker.io/library/postgres:18.7
+    environment:
+      POSTGRES_DB: auction
+      POSTGRES_USER: auction
+      POSTGRES_PASSWORD: auction
+    volumes:
+      - auction-db:/var/lib/postgresql
+    healthcheck: *pg-health
+
+  keycloak-db:
+    image: docker.io/library/postgres:18.7
+    environment:
+      POSTGRES_DB: keycloak
+      POSTGRES_USER: keycloak
+      POSTGRES_PASSWORD: keycloak
+    volumes:
+      - keycloak-db:/var/lib/postgresql
+    healthcheck: *pg-health
+
+  # JetStream with file storage, as in the cluster (values/nats.yaml). The services do not use it yet.
+  nats:
+    image: docker.io/library/nats:2.15.3-alpine
+    command: [--jetstream, --store_dir=/data, --http_port=8222]
+    volumes:
+      - nats:/data
+    ports:
+      - 127.0.0.1:4222:4222
+
+  # Renders the realm file from chart helm/keycloak (the single source of the realm) with keycloak-values.yaml,
+  # into the volume Keycloak imports from; then exits.
+  keycloak-realm:
+    image: docker.io/alpine/helm:4.3.1
+    entrypoint: [sh, -c]
+    command:
+      - >-
+        helm template keycloak /chart -f /compose/keycloak-values.yaml --show-only templates/realm-configmap.yaml
+        | sed -n '/rso-auctions-realm.json: |/,$$p' | sed '1d; s/^    //' > /realm/rso-auctions-realm.json
+        && test -s /realm/rso-auctions-realm.json
+    volumes:
+      - ../helm/keycloak:/chart:ro
+      - ./keycloak-values.yaml:/compose/keycloak-values.yaml:ro
+      - keycloak-realm:/realm
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.2
+    command: [start, --import-realm]
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://keycloak-db:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: keycloak
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      KC_HTTP_ENABLED: "true"
+      KC_HTTP_RELATIVE_PATH: /auth
+      # The public address is fixed here, so the token issuer is always http://auctions.localhost:8000/auth/realms/...
+      # The admin console stays on Keycloak's own port (published as 8180), which Envoy does not route.
+      KC_HOSTNAME: http://auctions.localhost:8000/auth
+      KC_HOSTNAME_ADMIN: http://localhost:8180/auth
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_PROXY_HEADERS: xforwarded
+      KC_HEALTH_ENABLED: "true"
+      KC_METRICS_ENABLED: "true"
+      KC_CACHE: local
+      # As in the cluster (chart helm/keycloak): heap share of the memory limit below.
+      JAVA_OPTS_KC_HEAP: -XX:MaxRAMPercentage=50 -XX:InitialRAMPercentage=25
+    mem_limit: 1g
+    volumes:
+      - keycloak-realm:/opt/keycloak/data/import:ro
+    ports:
+      # 8180, so it does not clash with a port-forward of the kind cluster's Keycloak on 8080.
+      - 127.0.0.1:8180:8080
+    healthcheck:
+      # The image has no curl; bash talks HTTP to the management port.
+      test:
+        - CMD-SHELL
+        - >-
+          exec 3<>/dev/tcp/127.0.0.1/9000 &&
+          printf 'GET /auth/health/ready HTTP/1.0\r\nHost: localhost\r\n\r\n' >&3 && grep -q '"UP"' <&3
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+    depends_on:
+      keycloak-db:
+        condition: service_healthy
+      keycloak-realm:
+        condition: service_completed_successfully
+
+  catalog-service:
+    image: rso-auctions/catalog-service:local
+    build:
+      context: ../../catalog-service
+      dockerfile: src/main/docker/Dockerfile.jvm
+    environment:
+      RSO_TENANTS_IDS: *tenants
+      QUARKUS_DATASOURCE_JDBC_URL: jdbc:postgresql://catalog-db:5432/catalog
+      QUARKUS_DATASOURCE_USERNAME: catalog
+      QUARKUS_DATASOURCE_PASSWORD: catalog
+      # Memory as in the cluster (the services' Helm values): 512 MiB, half of it heap (read by run-java.sh).
+      JAVA_MAX_MEM_RATIO: "50"
+    mem_limit: 512m
+    depends_on:
+      catalog-db:
+        condition: service_healthy
+
+  auction-service:
+    image: rso-auctions/auction-service:local
+    build:
+      context: ../../auction-service
+      dockerfile: src/main/docker/Dockerfile.jvm
+    environment:
+      RSO_TENANTS_IDS: *tenants
+      QUARKUS_DATASOURCE_JDBC_URL: jdbc:postgresql://auction-db:5432/auction
+      QUARKUS_DATASOURCE_USERNAME: auction
+      QUARKUS_DATASOURCE_PASSWORD: auction
+      # gRPC to catalog-service, found through DNS as in the cluster (Docker's DNS instead of the headless Service).
+      QUARKUS_STORK_CATALOG_SERVICE_SERVICE_DISCOVERY_HOSTNAME: catalog-service
+      QUARKUS_STORK_CATALOG_SERVICE_SERVICE_DISCOVERY_PORT: "9000"
+      JAVA_MAX_MEM_RATIO: "50"
+    mem_limit: 512m
+    depends_on:
+      auction-db:
+        condition: service_healthy
+
+  auction-web:
+    image: rso-auctions/auction-web:local
+    build:
+      context: ../../auction-web
+      dockerfile: docker/Dockerfile
+    read_only: true
+    tmpfs:
+      - /tmp
+    volumes:
+      - ./auction-web-config.json:/etc/auction-web/config.json:ro
+
+  envoy:
+    image: docker.io/envoyproxy/envoy:distroless-v1.40.2
+    command: [-c, /etc/envoy/envoy.yaml, --log-level, warn]
+    volumes:
+      - ./envoy.yaml:/etc/envoy/envoy.yaml:ro
+    ports:
+      - 127.0.0.1:8000:8000
+    depends_on:
+      - catalog-service
+      - auction-service
+      - auction-web
+      - keycloak
+
+volumes:
+  catalog-db:
+  auction-db:
+  keycloak-db:
+  nats:
+  keycloak-realm:

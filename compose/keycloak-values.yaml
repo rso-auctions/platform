@@ -1,0 +1,17 @@
+# Values for rendering the realm file of chart helm/keycloak for Docker Compose (service keycloak-realm in
+# compose.yaml). Only realm.web matters here: the app on every tenant host of the local Envoy, plus ng serve.
+# One entry per tenant: Keycloak allows no wildcard in the host name.
+realm:
+  web:
+    redirectUris:
+      - http://localhost:4200/*
+      - http://avto.auctions.localhost:8000/*
+      - http://tech.auctions.localhost:8000/*
+    webOrigins:
+      - http://localhost:4200
+      - http://avto.auctions.localhost:8000
+      - http://tech.auctions.localhost:8000
+    postLogoutRedirectUris:
+      - http://localhost:4200/
+      - http://avto.auctions.localhost:8000/
+      - http://tech.auctions.localhost:8000/

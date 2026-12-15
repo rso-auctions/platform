@@ -1,0 +1,11 @@
+{
+  "keycloak": {
+    "url": "",
+    "realm": "rso-auctions",
+    "clientId": "auction-web"
+  },
+  "tenants": {
+    "avto": { "name": "Avto dražbe", "accent": "#0f5b45" },
+    "tech": { "name": "Tech dražbe", "accent": "#4b36c4" }
+  }
+}

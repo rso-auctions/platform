@@ -1,0 +1,132 @@
+# Envoy for Docker Compose: the same routes as the gateway in the cluster (chart helm/edge), written as a static
+# Envoy configuration because Envoy Gateway needs Kubernetes. Base domain "auctions.localhost" on port 8000:
+#   auctions.localhost:8000/auth/realms/rso-auctions/..., /auth/resources/...  → keycloak
+#   <tenant>.auctions.localhost:8000/catalog/...  → catalog-service, X-Tenant-Id: <tenant>
+#   <tenant>.auctions.localhost:8000/auction/...  → auction-service, X-Tenant-Id: <tenant>
+#   <tenant>.auctions.localhost:8000/...          → auction-web
+# A new tenant needs a virtual host below (and its entries in keycloak-values.yaml and RSO_TENANTS_IDS).
+static_resources:
+  listeners:
+    - name: http
+      address:
+        socket_address: { address: 0.0.0.0, port_value: 8000 }
+      filter_chains:
+        - filters:
+            - name: envoy.filters.network.http_connection_manager
+              typed_config:
+                "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+                stat_prefix: http
+                # As Envoy Gateway: the client address is the peer's, added to X-Forwarded-For by Envoy, and paths
+                # are normalized before matching (no "..", "//" or encoded "/" around the rules).
+                use_remote_address: true
+                normalize_path: true
+                merge_slashes: true
+                path_with_escaped_slashes_action: UNESCAPE_AND_REDIRECT
+                # WebSocket upgrades pass through, as Envoy Gateway allows them by default.
+                upgrade_configs:
+                  - upgrade_type: websocket
+                # Headers that only the gateway may set, removed before routing (clienttrafficpolicy.yaml in the
+                # edge chart).
+                early_header_mutation_extensions:
+                  - name: envoy.http.early_header_mutation.header_mutation
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.http.early_header_mutation.header_mutation.v3.HeaderMutation
+                      mutations:
+                        - remove: Forwarded
+                        - remove: X-Forwarded-For
+                        - remove: X-Forwarded-Host
+                        - remove: X-Forwarded-Port
+                        - remove: X-Forwarded-Prefix
+                        - remove: X-Forwarded-Proto
+                        - remove: X-Forwarded-Server
+                        - remove: X-Real-IP
+                        - remove: X-Tenant-Id
+                http_filters:
+                  - name: envoy.filters.http.router
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
+                route_config:
+                  name: rso-auctions
+                  # Header changes of a route override those of its virtual host (the web app's route removes
+                  # X-Tenant-Id below).
+                  most_specific_header_mutations_wins: true
+                  virtual_hosts:
+                    # Keycloak: only the rso-auctions realm and the static resources of its pages. The admin
+                    # console is reached directly on localhost:8180 (compose.yaml). Keycloak builds the URLs of
+                    # its discovery document (token endpoint, keys) from X-Forwarded-Host, as in the cluster.
+                    - name: keycloak
+                      domains: [auctions.localhost, "auctions.localhost:8000"]
+                      request_headers_to_add:
+                        - header: { key: X-Forwarded-Host, value: "auctions.localhost:8000" }
+                          append_action: OVERWRITE_IF_EXISTS_OR_ADD
+                      routes:
+                        - match: { path_separated_prefix: /auth/realms/rso-auctions }
+                          route: { cluster: keycloak }
+                        - match: { path_separated_prefix: /auth/resources }
+                          route: { cluster: keycloak }
+
+                    - name: tenant-avto
+                      domains: [avto.auctions.localhost, "avto.auctions.localhost:8000"]
+                      request_headers_to_add:
+                        - header: { key: X-Tenant-Id, value: avto }
+                          append_action: OVERWRITE_IF_EXISTS_OR_ADD
+                      # The routes of every tenant host; Envoy takes the first that matches, so the specific
+                      # paths come first. Quarkus' own endpoints (/q/...) only for OpenAPI and Swagger UI. The
+                      # tenant header goes only to the services, as in the edge chart.
+                      routes: &tenant-routes
+                        - match: { path_separated_prefix: /catalog/q/openapi }
+                          route: { cluster: catalog-service }
+                        - match: { path_separated_prefix: /catalog/q/swagger-ui }
+                          route: { cluster: catalog-service }
+                        - match: { path_separated_prefix: /catalog/q }
+                          direct_response: { status: 404 }
+                        - match: { path_separated_prefix: /catalog }
+                          route: { cluster: catalog-service }
+                        - match: { path_separated_prefix: /auction/q/openapi }
+                          route: { cluster: auction-service }
+                        - match: { path_separated_prefix: /auction/q/swagger-ui }
+                          route: { cluster: auction-service }
+                        - match: { path_separated_prefix: /auction/q }
+                          direct_response: { status: 404 }
+                        - match: { path_separated_prefix: /auction }
+                          route: { cluster: auction-service }
+                        - match: { prefix: / }
+                          route: { cluster: auction-web }
+                          request_headers_to_remove: [X-Tenant-Id]
+
+                    - name: tenant-tech
+                      domains: [tech.auctions.localhost, "tech.auctions.localhost:8000"]
+                      request_headers_to_add:
+                        - header: { key: X-Tenant-Id, value: tech }
+                          append_action: OVERWRITE_IF_EXISTS_OR_ADD
+                      routes: *tenant-routes
+
+  clusters:
+    - name: keycloak
+      type: STRICT_DNS
+      load_assignment:
+        cluster_name: keycloak
+        endpoints:
+          - lb_endpoints:
+              - endpoint: { address: { socket_address: { address: keycloak, port_value: 8080 } } }
+    - name: catalog-service
+      type: STRICT_DNS
+      load_assignment:
+        cluster_name: catalog-service
+        endpoints:
+          - lb_endpoints:
+              - endpoint: { address: { socket_address: { address: catalog-service, port_value: 8080 } } }
+    - name: auction-service
+      type: STRICT_DNS
+      load_assignment:
+        cluster_name: auction-service
+        endpoints:
+          - lb_endpoints:
+              - endpoint: { address: { socket_address: { address: auction-service, port_value: 8080 } } }
+    - name: auction-web
+      type: STRICT_DNS
+      load_assignment:
+        cluster_name: auction-web
+        endpoints:
+          - lb_endpoints:
+              - endpoint: { address: { socket_address: { address: auction-web, port_value: 8080 } } }
