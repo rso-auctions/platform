@@ -339,7 +339,8 @@ curl http://tech.auctions.127-0-0-1.sslip.io:8080/auction/api/v1/auctions
 curl http://auctions.127-0-0-1.sslip.io:8080/auth/realms/rso-auctions/.well-known/openid-configuration
 ```
 
-The API works on any local port. Keycloak's sign-in in a browser needs the gateway on port 80: the gateway gives
+The API works on any local port, except that the services' `Location` headers then name port 80 (the gateway
+sends no `X-Forwarded-Port`). Keycloak's sign-in in a browser needs the gateway on port 80: the gateway gives
 Keycloak the base domain without a port (`X-Forwarded-Host`), so its pages and redirects point at port 80:
 `sudo kubectl port-forward -n envoy-gateway-system $SVC 80:80 --context kind-rso`.
 

@@ -70,6 +70,10 @@ static_resources:
                       request_headers_to_add:
                         - header: { key: X-Tenant-Id, value: avto }
                           append_action: OVERWRITE_IF_EXISTS_OR_ADD
+                        - header: { key: X-Forwarded-Port, value: "8000" }
+                          append_action: OVERWRITE_IF_EXISTS_OR_ADD
+                      # X-Forwarded-Port: the services build absolute URLs (Location headers) from the forwarded
+                      # scheme, which would imply port 80 without it; the gateway in the cluster uses 80/443.
                       # The routes of every tenant host; Envoy takes the first that matches, so the specific
                       # paths come first. Quarkus' own endpoints (/q/...) only for OpenAPI and Swagger UI. The
                       # tenant header goes only to the services, as in the edge chart.
@@ -98,6 +102,8 @@ static_resources:
                       domains: [tech.auctions.localhost, "tech.auctions.localhost:8000"]
                       request_headers_to_add:
                         - header: { key: X-Tenant-Id, value: tech }
+                          append_action: OVERWRITE_IF_EXISTS_OR_ADD
+                        - header: { key: X-Forwarded-Port, value: "8000" }
                           append_action: OVERWRITE_IF_EXISTS_OR_ADD
                       routes: *tenant-routes
 
