@@ -123,11 +123,15 @@ services:
       QUARKUS_DATASOURCE_JDBC_URL: jdbc:postgresql://catalog-db:5432/catalog
       QUARKUS_DATASOURCE_USERNAME: catalog
       QUARKUS_DATASOURCE_PASSWORD: catalog
+      # Keycloak inside the network; it announces its public address as the token issuer (KC_HOSTNAME).
+      QUARKUS_OIDC_AUTH_SERVER_URL: http://keycloak:8080/auth/realms/rso-auctions
       # Memory as in the cluster (the services' Helm values): 512 MiB, half of it heap (read by run-java.sh).
       JAVA_MAX_MEM_RATIO: "50"
     mem_limit: 512m
     depends_on:
       catalog-db:
+        condition: service_healthy
+      keycloak:
         condition: service_healthy
 
   auction-service:
