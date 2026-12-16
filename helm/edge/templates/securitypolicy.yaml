@@ -9,7 +9,8 @@
   a client's own X-User-Id is removed first (clienttrafficpolicy.yaml).
 */ -}}
 {{- $root := . -}}
-{{- range $tenant := .Values.tenants }}
+{{- range $t := include "edge.allTenants" . | fromJsonArray }}
+{{- $tenant := $t.id }}
 {{- $label := $tenant | replace "_" "-" }}
 ---
 apiVersion: gateway.envoyproxy.io/v1alpha1

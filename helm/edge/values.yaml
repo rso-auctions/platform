@@ -6,6 +6,11 @@ baseDomain: ""
 # Tenant ids, the same list as the services' rso.tenants.ids. Each gets a host and the X-Tenant-Id header.
 tenants: []
 
+# Tenants with their own copy of the services in their own namespace (premium tenants, silo): the same host, web app,
+# Keycloak and policies as the others, but /catalog and /auction go to that namespace. The namespace is set up first
+# (chart tenant-namespace, which also allows the route to reach it). [{id: premium, namespace: tenant-premium}]
+isolatedTenants: []
+
 gatewayClassName: rso-auctions
 
 # Services behind the gateway, in the release namespace. Each service serves everything under its own path prefix

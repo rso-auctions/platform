@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "required": ["tenant", "sharedNamespace", "gatewayNamespace", "quota", "limitRange", "servicePort", "extraIngressNamespaces"],
+  "additionalProperties": false,
+  "properties": {
+    "tenant": { "type": "string", "pattern": "^[a-z]([a-z0-9_]{0,29}[a-z0-9])?$" },
+    "sharedNamespace": { "type": "string", "minLength": 1 },
+    "gatewayNamespace": { "type": "string", "minLength": 1 },
+    "quota": { "type": "object", "additionalProperties": { "type": "string" } },
+    "limitRange": {
+      "type": "object",
+      "required": ["defaultRequest", "default", "max"],
+      "additionalProperties": false,
+      "properties": {
+        "defaultRequest": { "type": "object" },
+        "default": { "type": "object" },
+        "max": { "type": "object" }
+      }
+    },
+    "servicePort": { "type": "integer", "minimum": 1, "maximum": 65535 },
+    "extraIngressNamespaces": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+  }
+}

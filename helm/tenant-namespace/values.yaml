@@ -1,0 +1,39 @@
+# Defaults of the tenant-namespace chart. Instance values: values/tenant-<tenant>.yaml in this repository.
+# Install it into the tenant's own namespace: helm upgrade --install tenant-namespace ... -n tenant-<tenant>.
+
+# The tenant id (the same rule as everywhere: [a-z]([a-z0-9_]{0,29}[a-z0-9])?). Required.
+tenant: ""
+
+# The shared namespace with the gateway's routes, Keycloak and NATS.
+sharedNamespace: rso
+# The namespace of Envoy Gateway, where the gateway's Envoy pods run.
+gatewayNamespace: envoy-gateway-system
+
+# Upper bounds for everything in the namespace together. Sized for one replica of each service and their two
+# databases, plus one extra pod of both services during rolling updates at the same time (values-prod.yaml: 320Mi
+# requested, 512Mi limit per service pod; the databases 128Mi and 384Mi).
+quota:
+  requests.cpu: "1"
+  requests.memory: 1792Mi
+  limits.memory: 3Gi
+  pods: "10"
+  persistentvolumeclaims: "2"
+  requests.storage: 10Gi
+  services.loadbalancers: "0"
+  services.nodeports: "0"
+
+# Defaults for a container without its own requests and limits (the quota needs both on every container), and the
+# largest a single container may ask for.
+limitRange:
+  defaultRequest:
+    cpu: 50m
+    memory: 128Mi
+  default:
+    memory: 256Mi
+  max:
+    memory: 1Gi
+
+# Port of the services' HTTP API, the only port the gateway may reach.
+servicePort: 8080
+# Further namespaces allowed to reach servicePort, e.g. monitoring for Prometheus later.
+extraIngressNamespaces: []

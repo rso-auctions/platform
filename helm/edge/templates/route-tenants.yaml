@@ -8,9 +8,14 @@
 
   Everything else (/, /racun, /config.json, ...) goes to the web app, which needs no tenant header: it reads the
   tenant from the host itself.
+
+  An isolated tenant (isolatedTenants, a premium tenant) has its own copy of the services in its own namespace: its
+  route sends /catalog and /auction there (the namespace allows it with a ReferenceGrant, chart tenant-namespace).
+  The route itself, the web app, Keycloak and the policies stay in the release namespace.
 */ -}}
 {{- $root := . -}}
-{{- range $tenant := .Values.tenants }}
+{{- range $t := include "edge.allTenants" . | fromJsonArray }}
+{{- $tenant := $t.id }}
 {{- $label := $tenant | replace "_" "-" }}
 ---
 apiVersion: gateway.networking.k8s.io/v1
@@ -47,6 +52,9 @@ spec:
         {{- with include "edge.hsts" $root }}{{ . | trim | nindent 8 }}{{ end }}
       backendRefs:
         - name: {{ $backend.service }}
+          {{- if ne $t.namespace $root.Release.Namespace }}
+          namespace: {{ $t.namespace }}
+          {{- end }}
           port: {{ $backend.port }}
     - matches:
         - path:

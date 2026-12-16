@@ -43,3 +43,24 @@ helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version }}
 {{- define "edge.issuerName" -}}
 {{- printf "%s-%s" .Release.Name (ternary "ca" "letsencrypt" (eq .Values.tls.issuer "selfSigned")) -}}
 {{- end -}}
+
+{{/*
+  Every tenant with the namespace of its services, as a JSON list of {"id", "namespace"}: the shared tenants (tenants)
+  in the release namespace, the isolated ones (isolatedTenants) in their own. Use with fromJsonArray.
+*/}}
+{{- define "edge.allTenants" -}}
+{{- $all := list -}}
+{{- $seen := dict -}}
+{{- range .Values.tenants -}}
+{{- $all = append $all (dict "id" . "namespace" $.Release.Namespace) -}}
+{{- $_ := set $seen . true -}}
+{{- end -}}
+{{- range .Values.isolatedTenants -}}
+{{- if hasKey $seen .id -}}
+{{- fail (printf "tenant %s is listed twice (tenants and isolatedTenants together)" .id) -}}
+{{- end -}}
+{{- $_ := set $seen .id true -}}
+{{- $all = append $all (dict "id" .id "namespace" .namespace) -}}
+{{- end -}}
+{{- toJson $all -}}
+{{- end -}}

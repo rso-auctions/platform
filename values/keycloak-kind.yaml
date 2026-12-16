@@ -1,5 +1,5 @@
-# Local kind cluster: the app on every tenant host of the gateway (values/edge-kind.yaml, tenants in
-# values/edge.yaml), plus ng serve. One entry per tenant: Keycloak allows a wildcard only at the end of the path,
+# Local kind cluster: the app on every tenant host of the gateway (values/edge-kind.yaml, tenants and isolatedTenants
+# in values/edge.yaml), plus ng serve. One entry per tenant: Keycloak allows a wildcard only at the end of the path,
 # not in the host name. The gateway serves HTTPS on port 443 there (README, Envoy Gateway), so the URLs carry no port.
 #
 # The realm file is imported only into an empty Keycloak: for a running one, change the client in the admin console
@@ -10,11 +10,14 @@ realm:
       - http://localhost:4200/*
       - https://avto.auctions.127-0-0-1.sslip.io/*
       - https://tech.auctions.127-0-0-1.sslip.io/*
+      - https://premium.auctions.127-0-0-1.sslip.io/*
     webOrigins:
       - http://localhost:4200
       - https://avto.auctions.127-0-0-1.sslip.io
       - https://tech.auctions.127-0-0-1.sslip.io
+      - https://premium.auctions.127-0-0-1.sslip.io
     postLogoutRedirectUris:
       - http://localhost:4200/
       - https://avto.auctions.127-0-0-1.sslip.io/
       - https://tech.auctions.127-0-0-1.sslip.io/
+      - https://premium.auctions.127-0-0-1.sslip.io/

@@ -1,0 +1,31 @@
+# Incoming traffic: only from pods of this namespace (auction-service to catalog-service over gRPC, the services to
+# their databases) and from the gateway's Envoy pods to the services' HTTP port. Pods of the shared namespace (the
+# other tenants' services) or of any other namespace cannot reach the tenant's services or databases. Outgoing
+# traffic stays open (Keycloak and NATS in the shared namespace, DNS, external APIs).
+# Enforced only where the cluster has a network policy engine (kind: yes; AKS: see the README).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: tenant-ingress
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "tenant-namespace.labels" . | nindent 4 }}
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector: {}
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.gatewayNamespace }}
+        {{- range .Values.extraIngressNamespaces }}
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ . }}
+        {{- end }}
+      ports:
+        - protocol: TCP
+          port: {{ .Values.servicePort }}

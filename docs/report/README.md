@@ -6,6 +6,7 @@ preveri.
 
 | Zahteva | Poglavje | Stanje |
 | --- | --- | --- |
+| 10 Več najemnikov | [10-vec-najemnikov.md](10-vec-najemnikov.md) | narejeno (NetworkPolicy na AKS po vklopu pogona) |
 | 13 Odpornost na napake | [13-odpornost.md](13-odpornost.md) | narejeno |
 | 17 GraphQL in gRPC | [17-graphql-grpc.md](17-graphql-grpc.md) | narejeno |
 | 23 API Gateway | [23-api-gateway.md](23-api-gateway.md) | narejeno (na AKS po domeni) |

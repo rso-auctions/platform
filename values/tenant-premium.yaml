@@ -1,0 +1,3 @@
+# Namespace tenant-premium of the premium tenant (chart helm/tenant-namespace): its own catalog-service,
+# auction-service and their databases. The gateway route: isolatedTenants in values/edge.yaml.
+tenant: premium

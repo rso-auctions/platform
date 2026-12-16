@@ -499,6 +499,46 @@ docker compose -f compose/compose.yaml up -d --wait
 one instance of everything; health checks only for the databases and Keycloak, which their dependants wait for
 (Envoy starts without waiting and finds the services once they answer).
 
+## Premium tenant
+
+Two ways of keeping tenants (auction houses) apart run side by side:
+
+| | Shared tenants (pool): `avto`, `tech` | Premium tenant (silo): `premium` |
+| --- | --- | --- |
+| Services | one copy of catalog-service and auction-service in `rso` for all of them | its own copy in the namespace `tenant-premium` |
+| Data | a PostgreSQL schema per tenant (`tenant_avto`, …) in the shared databases | its own databases (`catalog-db`, `auction-db`) in its namespace |
+| Resources | shared | a ResourceQuota of its own: an upper bound, so it cannot starve the others (it reserves nothing for the tenant) |
+| Network | the gateway's routes and the services' tenant checks | in addition a NetworkPolicy: no pod outside its namespace except the gateway reaches its services or databases |
+| Shared by all | Keycloak (one realm, the `tenant` claim), NATS, the gateway with its policies, the web app | the same |
+
+**The namespace** comes from the chart [`helm/tenant-namespace`](helm/tenant-namespace), with
+[`values/tenant-premium.yaml`](values/tenant-premium.yaml):
+
+| Resource | Content |
+| --- | --- |
+| ResourceQuota `tenant` | requests 1 CPU and 1.75 GiB memory, memory limits 3 GiB, 10 pods, 2 volumes with 10 GiB, no LoadBalancer or NodePort Services: one replica of each service and both databases, plus one extra pod of both services while they roll out at the same time |
+| LimitRange `tenant` | requests (50m CPU, 128 MiB) and a limit (256 MiB) for a container that sets none, since the quota refuses pods without them; at most 1 GiB per container |
+| NetworkPolicy `tenant-ingress` | incoming traffic only from pods of the same namespace (auction-service → catalog-service over gRPC, services → databases) and from the gateway's Envoy pods to port 8080; outgoing traffic stays open (Keycloak and NATS in `rso`, DNS, external APIs) |
+| ReferenceGrant `routes-from-rso` | lets the gateway's routes in `rso` send traffic to Services in this namespace (Gateway API refuses cross-namespace backends without it) |
+
+**The gateway.** `isolatedTenants` in [`values/edge.yaml`](values/edge.yaml) gives `premium.<baseDomain>` the same
+route, policies (tokens, tenant check, rate limits) and web app as every tenant, but `/catalog` and `/auction` go to
+the Services in `tenant-premium`. Its users are ordinary users of the realm with `tenant = premium`.
+
+**The services** are the same images and Helm charts, with `values-tenant-premium.yaml` on top (only the tenant
+`premium`, one replica, Keycloak by its full name in `rso`); their CD deploys this copy too, once the namespace has
+its databases. The isolation is inbound: the tenant's pods may still call out (Keycloak, NATS and, as `rso` has no
+policy of its own, the shared pods). The shared copy in `rso` does not know the tenant `premium`, so it can never serve it by mistake.
+
+**Network policies on AKS.** The cluster runs Azure CNI overlay without a network policy engine
+(`networkPolicy: none`), so AKS stores the NetworkPolicy but does not enforce it; kind enforces it. Turning it on is
+a change of the cluster, done once by hand while it runs: `az aks update -g rso-rg -n rso-cluster
+--network-dataplane cilium` (Cilium enforces network policies). All node pools are reimaged at the same time, so
+everything is down for a while, and the cluster cannot go back to the old data plane afterwards.
+
+**Adding another premium tenant**: a `values/tenant-<id>.yaml`, the namespace and databases as below, an entry in
+`isolatedTenants`, the Keycloak redirect URIs of its host, and the services' values with its id.
+
 ## Deploying
 
 Requirements: `kubectl` and `helm`, with the right cluster selected via `--kube-context`, and the NATS chart
@@ -521,6 +561,11 @@ helm upgrade --install envoy-gateway oci://docker.io/envoyproxy/gateway-helm --v
   --kube-context kind-rso -n envoy-gateway-system --create-namespace --wait
 helm upgrade --install cert-manager oci://quay.io/jetstack/charts/cert-manager --version v1.21.3 -f values/cert-manager.yaml \
   --kube-context kind-rso -n cert-manager --create-namespace --wait
+# premium tenant: its namespace and databases (the services follow from their repositories, -n tenant-premium)
+helm upgrade --install tenant-namespace helm/tenant-namespace -f values/tenant-premium.yaml --kube-context kind-rso -n tenant-premium --create-namespace --wait
+for db in catalog-db auction-db; do
+  helm upgrade --install $db helm/postgres -f values/$db.yaml --kube-context kind-rso -n tenant-premium --wait
+done
 helm upgrade --install edge helm/edge -f values/edge.yaml -f values/edge-kind.yaml --kube-context kind-rso -n rso --wait
 ```
 
@@ -536,13 +581,19 @@ helm upgrade --install envoy-gateway oci://docker.io/envoyproxy/gateway-helm --v
   --kube-context rso-cluster -n envoy-gateway-system --create-namespace --wait
 helm upgrade --install cert-manager oci://quay.io/jetstack/charts/cert-manager --version v1.21.3 -f values/cert-manager.yaml \
   --kube-context rso-cluster -n cert-manager --create-namespace --wait
+# premium tenant: its namespace and databases (the services follow from their repositories, -n tenant-premium)
+helm upgrade --install tenant-namespace helm/tenant-namespace -f values/tenant-premium.yaml --kube-context rso-cluster -n tenant-premium --create-namespace --wait
+for db in catalog-db auction-db; do
+  helm upgrade --install $db helm/postgres -f values/$db.yaml --kube-context rso-cluster -n tenant-premium --wait
+done
 helm upgrade --install edge helm/edge -f values/edge.yaml -f values/edge-aks.yaml --kube-context rso-cluster -n rso --wait
 ```
 
 To move to a newer NATS version, change `--version` in both commands and the version in this README together, after
 reading the chart's release notes.
 
-Then install the services and the web app from their own repositories ([catalog-service](https://github.com/rso-auctions/catalog-service#kubernetes-helm), [auction-service](https://github.com/rso-auctions/auction-service#kubernetes-helm), [auction-web](https://github.com/rso-auctions/auction-web#kubernetes-helm)). The gateway routes `/` of every tenant host to the Service `auction-web` (`backends.web` in [`helm/edge/values.yaml`](helm/edge/values.yaml)); until it is installed, those paths answer `500`.
+Then install the services and the web app from their own repositories (the services twice: in `rso` and, with
+`values-tenant-premium.yaml`, in `tenant-premium`) ([catalog-service](https://github.com/rso-auctions/catalog-service#kubernetes-helm), [auction-service](https://github.com/rso-auctions/auction-service#kubernetes-helm), [auction-web](https://github.com/rso-auctions/auction-web#kubernetes-helm)). The gateway routes `/` of every tenant host to the Service `auction-web` (`backends.web` in [`helm/edge/values.yaml`](helm/edge/values.yaml)); until it is installed, those paths answer `500`.
 
 A quick check from inside the database pod:
 

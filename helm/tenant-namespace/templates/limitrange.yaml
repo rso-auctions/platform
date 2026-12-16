@@ -1,0 +1,18 @@
+# Defaults for containers that set no requests or limits (the quota refuses a pod without them) and the largest one
+# container may ask for.
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: tenant
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "tenant-namespace.labels" . | nindent 4 }}
+spec:
+  limits:
+    - type: Container
+      defaultRequest:
+        {{- toYaml .Values.limitRange.defaultRequest | nindent 8 }}
+      default:
+        {{- toYaml .Values.limitRange.default | nindent 8 }}
+      max:
+        {{- toYaml .Values.limitRange.max | nindent 8 }}

@@ -15,7 +15,8 @@ spec:
       protocol: HTTP
       port: 80
       allowedRoutes:
-        # Only routes from this namespace; a premium tenant's namespace is added when it exists.
+        # Only routes from this namespace; a premium tenant's route lives here too (isolatedTenants) and only its
+        # backends are in the tenant's namespace.
         namespaces:
           from: Same
     {{- if .Values.tls.enabled }}

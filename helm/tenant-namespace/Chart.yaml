@@ -1,0 +1,5 @@
+apiVersion: v2
+name: tenant-namespace
+description: Namespace of a premium tenant of RSO Auctions (silo) - quota, default limits, network isolation, gateway access
+type: application
+version: 0.1.0

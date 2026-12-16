@@ -4,3 +4,8 @@
 tenants:
   - avto
   - tech
+
+# The premium tenant, with its own services in the namespace tenant-premium (values/tenant-premium.yaml).
+isolatedTenants:
+  - id: premium
+    namespace: tenant-premium

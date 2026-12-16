@@ -1,0 +1,13 @@
+# Upper bound for the tenant's pods together, so a busy premium tenant cannot starve the shared namespace. A quota
+# reserves nothing: room for the tenant on the nodes is not guaranteed by it (that would need a quota on rso as well,
+# or a PriorityClass).
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: tenant
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "tenant-namespace.labels" . | nindent 4 }}
+spec:
+  hard:
+    {{- toYaml .Values.quota | nindent 4 }}
