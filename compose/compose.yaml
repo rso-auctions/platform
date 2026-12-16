@@ -177,9 +177,43 @@ services:
       - auction-web
       - keycloak
 
+  # Demo data, only with --profile demo (see README): users in Keycloak, items and auctions in the databases.
+  demo-users:
+    image: quay.io/keycloak/keycloak:26.8.2
+    profiles: [demo]
+    entrypoint: [/demo/users.sh]
+    # Root, to write the new volume demo-seed (owned by root); the image's own user may not.
+    user: "0"
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+    volumes:
+      - ./demo:/demo:ro
+      - demo-seed:/seed
+    depends_on:
+      keycloak:
+        condition: service_healthy
+
+  demo-items:
+    image: docker.io/library/postgres:18.7
+    profiles: [demo]
+    entrypoint: [/demo/items.sh]
+    volumes:
+      - ./demo:/demo:ro
+      - demo-seed:/seed:ro
+    depends_on:
+      demo-users:
+        condition: service_completed_successfully
+      # The services create the tenant schemas when they start; items.sh waits for them.
+      catalog-service:
+        condition: service_started
+      auction-service:
+        condition: service_started
+
 volumes:
   catalog-db:
   auction-db:
   keycloak-db:
   nats:
   keycloak-realm:
+  demo-seed:
