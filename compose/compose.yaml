@@ -43,7 +43,8 @@ services:
       - keycloak-db:/var/lib/postgresql
     healthcheck: *pg-health
 
-  # JetStream with file storage, as in the cluster (values/nats.yaml). The services do not use it yet.
+  # JetStream with file storage, as in the cluster (values/nats.yaml): auction-service publishes its events to the
+  # stream AUCTIONS, catalog-service consumes them.
   nats:
     image: docker.io/library/nats:2.15.3-alpine
     command: [--jetstream, --store_dir=/data, --http_port=8222]
@@ -119,6 +120,7 @@ services:
       context: ../../catalog-service
       dockerfile: src/main/docker/Dockerfile.jvm
     environment:
+      RSO_NATS_URL: nats://nats:4222
       RSO_TENANTS_IDS: *tenants
       QUARKUS_DATASOURCE_JDBC_URL: jdbc:postgresql://catalog-db:5432/catalog
       QUARKUS_DATASOURCE_USERNAME: catalog
@@ -140,6 +142,7 @@ services:
       context: ../../auction-service
       dockerfile: src/main/docker/Dockerfile.jvm
     environment:
+      RSO_NATS_URL: nats://nats:4222
       RSO_TENANTS_IDS: *tenants
       QUARKUS_DATASOURCE_JDBC_URL: jdbc:postgresql://auction-db:5432/auction
       QUARKUS_DATASOURCE_USERNAME: auction
@@ -149,6 +152,11 @@ services:
       QUARKUS_STORK_CATALOG_SERVICE_SERVICE_DISCOVERY_HOSTNAME: catalog-service
       QUARKUS_STORK_CATALOG_SERVICE_SERVICE_DISCOVERY_PORT: "9000"
       JAVA_MAX_MEM_RATIO: "50"
+      # Rules that change without a restart (auction-rules/rules.yaml): edit the file, the service picks it up in 10 s.
+      RSO_RULES_PATH: /deployments/config/rules/rules.yaml
+    volumes:
+      # The directory, not the file: editors replace the file, and a bind-mounted file would keep the old one.
+      - ./auction-rules:/deployments/config/rules:ro
     mem_limit: 512m
     depends_on:
       auction-db:

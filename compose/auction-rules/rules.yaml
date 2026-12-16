@@ -1,0 +1,12 @@
+# Rules of auction-service that change while it runs (RulesRegistry in auction-service): edit and save, and within
+# 10 seconds the service uses them, without a restart (its log says "Rules <version> loaded"). Missing keys keep the
+# values of application.properties. GET /auction/api/v1/rules on a tenant host shows the rules in force.
+#
+# logLevel: DEBUG            # ERROR, WARN, INFO, DEBUG for si.fri.rso
+# defaults:                  # every tenant
+#   maxDuration: 14d
+#   bidIncrements: [{from: 0, step: 1}, {from: 100, step: 5}, {from: 1000, step: 10}]
+# tenants:
+#   tech:                    # only this tenant
+#     maxDuration: 7d
+#     scheduling: false      # feature flag: no new auctions for now

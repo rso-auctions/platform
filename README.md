@@ -429,7 +429,7 @@ The whole system on one machine, without Kubernetes, for local development and q
 | `nats` | NATS 2.15.3 with JetStream (file storage); `localhost:4222` |
 | `keycloak-realm` | renders the realm file from [`helm/keycloak`](helm/keycloak) with [`compose/keycloak-values.yaml`](compose/keycloak-values.yaml) on every start, then exits; the chart stays the only source of the realm |
 | `keycloak` | Keycloak 26.8.2 with the realm `rso-auctions`; its public address is fixed to `http://auctions.localhost:8000/auth`, the admin console is on `http://localhost:8180/auth/admin` (user `admin`, password `admin`) |
-| `catalog-service`, `auction-service`, `auction-web` | images built from the neighbouring checkouts (`../catalog-service`, …), with the tenants `avto` and `tech`; the services with the cluster's memory limit (512 MiB, half of it heap) |
+| `catalog-service`, `auction-service`, `auction-web` | images built from the neighbouring checkouts (`../catalog-service`, …), with the tenants `avto` and `tech`; the services with the cluster's memory limit (512 MiB, half of it heap); auction-service reads its rules from [`compose/auction-rules/rules.yaml`](compose/auction-rules/rules.yaml), and an edit there applies within 10 s without a restart |
 | `envoy` | Envoy 1.40.2 (the version Envoy Gateway 1.10 runs) on `localhost:8000`, with the same routes and header rules as the gateway in the cluster ([`compose/envoy.yaml`](compose/envoy.yaml)) |
 
 The base domain is `auctions.localhost`, laid out as in the cluster (`auctions.<domain>`): the app of a tenant is
