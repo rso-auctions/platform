@@ -9,7 +9,7 @@ metadata:
     {{- include "edge.labels" . | nindent 4 }}
 spec:
   parentRefs:
-    - name: {{ .Release.Name }}
+    {{- include "edge.parentRef" . | nindent 4 }}
   hostnames:
     - {{ include "edge.baseDomain" . | quote }}
   rules:
@@ -28,6 +28,7 @@ spec:
             set:
               - name: X-Forwarded-Host
                 value: {{ include "edge.baseDomain" . | quote }}
+        {{- with include "edge.hsts" . }}{{ . | trim | nindent 8 }}{{ end }}
       backendRefs:
         - name: {{ .Values.backends.keycloak.service }}
           port: {{ .Values.backends.keycloak.port }}

@@ -1,0 +1,69 @@
+{{- /*
+  Access tokens checked on the gateway, per tenant route. A request without a token passes (the catalog, the list of
+  auctions and the web app are public; the services decide which endpoints need a signed-in user and which role).
+  A request with a token passes only when the token is valid (signature from Keycloak's keys, issuer, audience,
+  expiry: otherwise 401 from the gateway) and was issued to a user of this tenant (claim tenant = the host's tenant:
+  otherwise 403). The services check the same again (defence in depth), plus the roles.
+
+  The gateway copies the user's id (claim sub) into X-User-Id for the per-user rate limits (backendtrafficpolicy.yaml);
+  a client's own X-User-Id is removed first (clienttrafficpolicy.yaml).
+*/ -}}
+{{- $root := . -}}
+{{- range $tenant := .Values.tenants }}
+{{- $label := $tenant | replace "_" "-" }}
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+  name: tenant-{{ $label }}
+  namespace: {{ $root.Release.Namespace }}
+  labels:
+    {{- include "edge.labels" $root | nindent 4 }}
+    rso-auctions/tenant: {{ $tenant | quote }}
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: tenant-{{ $label }}
+  jwt:
+    optional: true
+    providers:
+      - name: keycloak
+        issuer: {{ include "edge.issuer" $root | quote }}
+        audiences:
+          - {{ $root.Values.jwt.audience | quote }}
+        # Keycloak's keys straight from its Service inside the cluster, not through the public address.
+        remoteJWKS:
+          uri: {{ printf "http://%s.%s.svc.cluster.local:%d%s/realms/%s/protocol/openid-connect/certs" $root.Values.backends.keycloak.service $root.Release.Namespace (int $root.Values.backends.keycloak.port) $root.Values.jwt.keycloakPath $root.Values.jwt.realm | quote }}
+          backendRefs:
+            - group: ""
+              kind: Service
+              name: {{ $root.Values.backends.keycloak.service }}
+              port: {{ $root.Values.backends.keycloak.port }}
+        # Only from the Authorization header: Envoy would also read ?access_token=, which the anonymous rule below
+        # (no Authorization header) would then let through with another tenant's token.
+        extractFrom:
+          headers:
+            - name: Authorization
+              valuePrefix: "Bearer "
+        claimToHeaders:
+          - header: X-User-Id
+            claim: sub
+  authorization:
+    defaultAction: Deny
+    rules:
+      - name: own-tenant
+        action: Allow
+        principal:
+          jwt:
+            provider: keycloak
+            claims:
+              - name: tenant
+                valueType: String
+                values:
+                  - {{ $tenant | quote }}
+      # No token at all (an invalid one was already refused with 401 above).
+      - name: anonymous
+        action: Allow
+        cel: "!('authorization' in request.headers)"
+{{- end }}

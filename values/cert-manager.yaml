@@ -1,0 +1,27 @@
+# cert-manager, from the official chart oci://quay.io/jetstack/charts/cert-manager (version pinned in the README), in
+# its own namespace cert-manager. It issues and renews the gateway's certificate (chart edge, certificate.yaml).
+# Only values that differ from the chart defaults.
+crds:
+  # The CRDs come with the chart (and stay when it is uninstalled, keep: true by default).
+  enabled: true
+# Small requests for the small cluster; the three pods idle almost all the time.
+resources:
+  requests:
+    cpu: 10m
+    memory: 48Mi
+  limits:
+    memory: 128Mi
+webhook:
+  resources:
+    requests:
+      cpu: 10m
+      memory: 24Mi
+    limits:
+      memory: 64Mi
+cainjector:
+  resources:
+    requests:
+      cpu: 10m
+      memory: 48Mi
+    limits:
+      memory: 128Mi

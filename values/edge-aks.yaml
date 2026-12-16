@@ -1,7 +1,12 @@
 # AKS: a public IP through an Azure load balancer. baseDomain is set once the domain exists
 # (auctions.<domain>, with a wildcard DNS record *.auctions.<domain> and one for auctions.<domain>
-# pointing at the gateway's IP); until then the install fails on purpose.
+# pointing at the gateway's IP); until then the install fails on purpose. The certificate comes from Let's Encrypt
+# (DNS-01 on Cloudflare; the token Secret is created by hand, README).
 baseDomain: ""
+tls:
+  enabled: true
+  issuer: letsEncrypt
+  hstsMaxAge: 31536000
 proxy:
   service:
     type: LoadBalancer

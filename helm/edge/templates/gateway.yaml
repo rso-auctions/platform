@@ -1,5 +1,6 @@
-# One HTTP listener for all hosts; the routes decide which hosts are served. Unknown hosts get 404.
-# TLS (HTTPS on 443, certificates from cert-manager) comes with the domain.
+# Listeners for all hosts; the routes decide which hosts are served. Unknown hosts get 404. With tls.enabled, HTTPS on
+# 443 with the certificate from cert-manager (certificate.yaml) carries the app and port 80 only redirects
+# (route-https-redirect.yaml); without it, everything is on HTTP.
 apiVersion: gateway.networking.k8s.io/v1
 kind: Gateway
 metadata:
@@ -17,3 +18,16 @@ spec:
         # Only routes from this namespace; a premium tenant's namespace is added when it exists.
         namespaces:
           from: Same
+    {{- if .Values.tls.enabled }}
+    - name: https
+      protocol: HTTPS
+      port: 443
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - kind: Secret
+            name: {{ .Release.Name }}-tls
+      allowedRoutes:
+        namespaces:
+          from: Same
+    {{- end }}

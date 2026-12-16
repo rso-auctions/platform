@@ -1,0 +1,92 @@
+{{- /*
+  The certificate of the HTTPS listener: one for <baseDomain> and *.<baseDomain> (Keycloak and every tenant host),
+  from cert-manager, which renews it. tls.issuer chooses where it comes from:
+    - selfSigned: a CA of its own (kind, development). Its certificate is in the Secret <release>-ca (ca.crt): trust
+      it in the browser or give it to curl (--cacert).
+    - letsEncrypt: Let's Encrypt with the DNS-01 challenge on Cloudflare (the only challenge that gives wildcard
+      certificates). The API token lives in a Secret created by hand (README), never in this repository.
+*/ -}}
+{{- if .Values.tls.enabled }}
+{{- $issuer := include "edge.issuerName" . }}
+{{- if eq .Values.tls.issuer "selfSigned" }}
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: {{ .Release.Name }}-selfsigned
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "edge.labels" . | nindent 4 }}
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ .Release.Name }}-ca
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "edge.labels" . | nindent 4 }}
+spec:
+  isCA: true
+  commonName: RSO Auctions development CA
+  secretName: {{ .Release.Name }}-ca
+  duration: 8760h
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+  issuerRef:
+    kind: Issuer
+    name: {{ .Release.Name }}-selfsigned
+---
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: {{ $issuer }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "edge.labels" . | nindent 4 }}
+spec:
+  ca:
+    secretName: {{ .Release.Name }}-ca
+{{- else }}
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: {{ $issuer }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "edge.labels" . | nindent 4 }}
+spec:
+  acme:
+    server: {{ .Values.tls.letsEncrypt.server | quote }}
+    # The account key; no e-mail address (Let's Encrypt no longer sends expiry mails, cert-manager renews).
+    privateKeySecretRef:
+      name: {{ .Release.Name }}-letsencrypt-account
+    solvers:
+      - dns01:
+          cloudflare:
+            apiTokenSecretRef:
+              name: {{ .Values.tls.letsEncrypt.cloudflareTokenSecret | quote }}
+              key: api-token
+{{- end }}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ .Release.Name }}-tls
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "edge.labels" . | nindent 4 }}
+spec:
+  secretName: {{ .Release.Name }}-tls
+  dnsNames:
+    - {{ include "edge.baseDomain" . | quote }}
+    - {{ printf "*.%s" (include "edge.baseDomain" .) | quote }}
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  issuerRef:
+    kind: Issuer
+    name: {{ $issuer }}
+{{- end }}

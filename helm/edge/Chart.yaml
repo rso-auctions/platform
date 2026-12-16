@@ -2,5 +2,5 @@ apiVersion: v2
 name: edge
 description: Entry point of the RSO Auctions platform on Envoy Gateway (Gateway API) - gateway, tenant hosts and routes
 type: application
-version: 0.1.0
+version: 0.2.0
 appVersion: "1.10.0"

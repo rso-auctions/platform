@@ -23,7 +23,7 @@ metadata:
     rso-auctions/tenant: {{ $tenant | quote }}
 spec:
   parentRefs:
-    - name: {{ $root.Release.Name }}
+    {{- include "edge.parentRef" $root | nindent 4 }}
   hostnames:
     - {{ printf "%s.%s" $label (include "edge.baseDomain" $root) | quote }}
   rules:
@@ -44,6 +44,7 @@ spec:
             set:
               - name: X-Tenant-Id
                 value: {{ $tenant | quote }}
+        {{- with include "edge.hsts" $root }}{{ . | trim | nindent 8 }}{{ end }}
       backendRefs:
         - name: {{ $backend.service }}
           port: {{ $backend.port }}
@@ -63,6 +64,10 @@ spec:
         - path:
             type: PathPrefix
             value: /
+      {{- with include "edge.hsts" $root }}
+      filters:
+        {{- . | trim | nindent 8 }}
+      {{- end }}
       backendRefs:
         - name: {{ $root.Values.backends.web.service }}
           port: {{ $root.Values.backends.web.port }}

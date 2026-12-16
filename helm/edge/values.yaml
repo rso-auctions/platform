@@ -33,6 +33,55 @@ backends:
     service: auction-web
     port: 8080
 
+# HTTPS on 443 with a certificate for <baseDomain> and *.<baseDomain> from cert-manager (installed before this chart,
+# README); port 80 then only redirects to HTTPS. Off: everything on HTTP port 80.
+tls:
+  enabled: false
+  # selfSigned: a CA of its own (kind). letsEncrypt: Let's Encrypt, DNS-01 on Cloudflare (AKS, with the domain).
+  issuer: selfSigned
+  # Strict-Transport-Security on every HTTPS answer, in seconds; 0: no header.
+  hstsMaxAge: 0
+  letsEncrypt:
+    server: https://acme-v02.api.letsencrypt.org/directory
+    # Secret in the release namespace with key api-token: a Cloudflare API token allowed to edit the zone's DNS.
+    cloudflareTokenSecret: cloudflare-api-token
+
+# Access tokens checked on the gateway (securitypolicy.yaml), from Keycloak (backends.keycloak).
+jwt:
+  # Empty: the realm's public URL, http(s)://<baseDomain><keycloakPath>/realms/<realm>, as Keycloak puts it in iss.
+  issuer: ""
+  audience: rso-api
+  realm: rso-auctions
+  keycloakPath: /auth
+
+# Requests per client IP or user (backendtrafficpolicy.yaml); unit Second, Minute, Hour or Day. Over it: 429.
+rateLimit:
+  perClientIp:
+    requests: 600
+    unit: Minute
+  # Sign-in and token requests (POST) to Keycloak, per client IP.
+  signIn:
+    requests: 30
+    unit: Minute
+  # Writes per signed-in user; path is a regular expression of the whole path, with an optional trailing slash and
+  # query string (Quarkus serves those too, so the limit must not be dodged with them).
+  perUser:
+    - name: bids
+      method: POST
+      path: /auction/api/v1/auctions/[^/?]+/bids/?(\?.*)?
+      requests: 30
+      unit: Minute
+    - name: new auctions
+      method: POST
+      path: /auction/api/v1/auctions/?(\?.*)?
+      requests: 10
+      unit: Minute
+    - name: new items
+      method: POST
+      path: /catalog/api/v1/items/?(\?.*)?
+      requests: 20
+      unit: Minute
+
 # The Envoy proxy pods.
 proxy:
   replicas: 1

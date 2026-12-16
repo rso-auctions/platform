@@ -1,0 +1,59 @@
+{{- /*
+  Rate limits, counted by the Envoy pod itself (local: no Redis; with more proxy replicas every pod counts on its
+  own), and for every route rule apart: on a tenant host the web app, catalog-service and auction-service each
+  have their own allowance (Envoy Gateway keeps the counters per rule; one shared bucket needs the global limit). Over the limit the gateway answers 429 with X-RateLimit-* headers. Every
+  request counts once per rule it matches; the strictest matching rule decides.
+    - per client IP: every request on every host (web app, API, Keycloak);
+    - per client IP: sign-in and token requests to Keycloak (POST), against password guessing;
+    - per user (X-User-Id from the token, securitypolicy.yaml): the expensive writes, e.g. bids.
+*/ -}}
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: BackendTrafficPolicy
+metadata:
+  name: {{ .Release.Name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "edge.labels" . | nindent 4 }}
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: {{ .Release.Name }}
+  rateLimit:
+    type: Local
+    local:
+      rules:
+        - clientSelectors:
+            - sourceCIDR:
+                type: Distinct
+                value: 0.0.0.0/0
+          limit:
+            requests: {{ .Values.rateLimit.perClientIp.requests }}
+            unit: {{ .Values.rateLimit.perClientIp.unit }}
+        - clientSelectors:
+            - sourceCIDR:
+                type: Distinct
+                value: 0.0.0.0/0
+              methods:
+                - value: POST
+              path:
+                type: PathPrefix
+                value: {{ printf "%s/realms/%s" .Values.jwt.keycloakPath .Values.jwt.realm }}
+          limit:
+            requests: {{ .Values.rateLimit.signIn.requests }}
+            unit: {{ .Values.rateLimit.signIn.unit }}
+        {{- range .Values.rateLimit.perUser }}
+        # {{ .name }}
+        - clientSelectors:
+            - headers:
+                - name: X-User-Id
+                  type: Distinct
+              methods:
+                - value: {{ .method }}
+              path:
+                type: RegularExpression
+                value: {{ .path | quote }}
+          limit:
+            requests: {{ .requests }}
+            unit: {{ .unit }}
+        {{- end }}

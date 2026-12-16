@@ -1,6 +1,10 @@
 # Local kind cluster: sslip.io resolves every *.127-0-0-1.sslip.io name to 127.0.0.1, so the tenant hosts work in
-# the browser through a port-forward of the gateway (see the README), without any DNS setup.
+# the browser through a port-forward of the gateway (see the README), without any DNS setup. HTTPS with a CA of its
+# own (cert-manager): trust ca.crt from the Secret edge-ca, or curl -k.
 baseDomain: auctions.127-0-0-1.sslip.io
+tls:
+  enabled: true
+  issuer: selfSigned
 proxy:
   service:
     type: ClusterIP

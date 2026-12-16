@@ -4,6 +4,9 @@
 #   <tenant>.auctions.localhost:8000/catalog/...  → catalog-service, X-Tenant-Id: <tenant>
 #   <tenant>.auctions.localhost:8000/auction/...  → auction-service, X-Tenant-Id: <tenant>
 #   <tenant>.auctions.localhost:8000/...          → auction-web
+# Access tokens are checked as in the cluster (securitypolicy.yaml of the edge chart): a request without a token
+# passes, one with a token only if it is valid (else 401) and belongs to the host's tenant (else 403). Not here: TLS
+# and the rate limits (every client of Compose has the same address); they are tried on kind (README).
 # A new tenant needs a virtual host below (and its entries in keycloak-values.yaml and RSO_TENANTS_IDS).
 static_resources:
   listeners:
@@ -41,7 +44,45 @@ static_resources:
                         - remove: X-Forwarded-Server
                         - remove: X-Real-IP
                         - remove: X-Tenant-Id
+                        - remove: X-User-Id
                 http_filters:
+                  # Tokens from Keycloak: signature (keys from Keycloak inside the network), issuer, audience, expiry.
+                  # Optional on the tenant hosts; Keycloak's own paths are not checked. The payload goes to the
+                  # metadata for the tenant check below; X-User-Id as in the cluster.
+                  - name: envoy.filters.http.jwt_authn
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.jwt_authn.v3.JwtAuthentication
+                      providers:
+                        keycloak:
+                          issuer: http://auctions.localhost:8000/auth/realms/rso-auctions
+                          audiences: [rso-api]
+                          remote_jwks:
+                            http_uri:
+                              uri: http://keycloak:8080/auth/realms/rso-auctions/protocol/openid-connect/certs
+                              cluster: keycloak
+                              timeout: 5s
+                            cache_duration: 300s
+                            async_fetch: {}
+                          forward: true
+                          # Only the Authorization header, as in the cluster (no ?access_token=).
+                          from_headers:
+                            - { name: Authorization, value_prefix: "Bearer " }
+                          payload_in_metadata: jwt_payload
+                          claim_to_headers:
+                            - { header_name: X-User-Id, claim_name: sub }
+                      rules:
+                        - match: { path_separated_prefix: /auth }
+                        - match: { prefix: / }
+                          requires:
+                            requires_any:
+                              requirements:
+                                - provider_name: keycloak
+                                - allow_missing: {}
+                  # The tenant check; the rules are per tenant host (typed_per_filter_config below). Without them
+                  # (Keycloak's host) everything passes.
+                  - name: envoy.filters.http.rbac
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.rbac.v3.RBAC
                   - name: envoy.filters.http.router
                     typed_config:
                       "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
@@ -67,6 +108,25 @@ static_resources:
 
                     - name: tenant-avto
                       domains: [avto.auctions.localhost, "avto.auctions.localhost:8000"]
+                      # Signed in as a user of this tenant, or not signed in at all (an invalid token got 401).
+                      typed_per_filter_config:
+                        envoy.filters.http.rbac:
+                          "@type": type.googleapis.com/envoy.extensions.filters.http.rbac.v3.RBACPerRoute
+                          rbac:
+                            rules:
+                              action: ALLOW
+                              policies:
+                                own-tenant:
+                                  permissions: [any: true]
+                                  principals:
+                                    - metadata:
+                                        filter: envoy.filters.http.jwt_authn
+                                        path: [key: jwt_payload, key: tenant]
+                                        value: { string_match: { exact: avto } }
+                                anonymous:
+                                  permissions: [any: true]
+                                  principals:
+                                    - not_id: { header: { name: authorization, present_match: true } }
                       request_headers_to_add:
                         - header: { key: X-Tenant-Id, value: avto }
                           append_action: OVERWRITE_IF_EXISTS_OR_ADD
@@ -100,6 +160,25 @@ static_resources:
 
                     - name: tenant-tech
                       domains: [tech.auctions.localhost, "tech.auctions.localhost:8000"]
+                      # Signed in as a user of this tenant, or not signed in at all (an invalid token got 401).
+                      typed_per_filter_config:
+                        envoy.filters.http.rbac:
+                          "@type": type.googleapis.com/envoy.extensions.filters.http.rbac.v3.RBACPerRoute
+                          rbac:
+                            rules:
+                              action: ALLOW
+                              policies:
+                                own-tenant:
+                                  permissions: [any: true]
+                                  principals:
+                                    - metadata:
+                                        filter: envoy.filters.http.jwt_authn
+                                        path: [key: jwt_payload, key: tenant]
+                                        value: { string_match: { exact: tech } }
+                                anonymous:
+                                  permissions: [any: true]
+                                  principals:
+                                    - not_id: { header: { name: authorization, present_match: true } }
                       request_headers_to_add:
                         - header: { key: X-Tenant-Id, value: tech }
                           append_action: OVERWRITE_IF_EXISTS_OR_ADD

@@ -208,19 +208,22 @@ come with the domain.
 console as well (Clients → `auction-web` → Valid redirect URIs, Valid post logout redirect URIs, Web origins), or,
 on a development cluster, start over (below).
 
-**Address.** Until the API gateway exists, Keycloak is reached with a port-forward, and `hostname` is empty: the
-token issuer follows the request (`http://localhost:8080/auth/realms/rso-auctions`), which only suits development.
-The gateway step sets `hostname` to the public HTTPS URL ending with `/auth` (the chart refuses anything else), so
-tokens always carry the same issuer. With a `hostname`, calls from inside the cluster (the services' OIDC discovery
-at `http://keycloak:8080/auth/realms/rso-auctions`) still get in-cluster URLs for the keys and the token endpoint.
+**Address.** Until the domain exists, `hostname` is empty: the token issuer follows the request, i.e. the public
+address the gateway passes on (`X-Forwarded-Host`, `X-Forwarded-Proto`; on kind
+`https://auctions.127-0-0-1.sslip.io/auth/realms/rso-auctions`), or `http://localhost:8080/…` through a
+port-forward, which only suits development. With the domain, `hostname` becomes the public HTTPS URL ending with
+`/auth` (the chart refuses anything else), so tokens always carry the same issuer. With a `hostname`, calls from
+inside the cluster (the services' OIDC discovery at `http://keycloak:8080/auth/realms/rso-auctions`) still get
+in-cluster URLs for the keys and the token endpoint.
 
-TLS ends at the gateway; Keycloak speaks plain HTTP inside the cluster and believes the `X-Forwarded-*` headers of
-every caller (any pod could set its own issuer host today). For the gateway step:
+TLS ends at the gateway; Keycloak speaks plain HTTP inside the cluster and believes the `X-Forwarded-*` headers. The
+gateway removes a client's own values and sets them itself (Envoy Gateway below), routes only
+`/auth/realms/rso-auctions/` and `/auth/resources/` publicly (the admin console and the `master` realm, which has no
+brute-force protection, stay reachable only through a port-forward) and redirects HTTP to HTTPS, so
+`sslRequired: external` cannot be bypassed from outside. Still open:
 
-- route only `/auth/realms/rso-auctions/` and `/auth/resources/` publicly; the admin console (`/auth/admin`) and the
-  `master` realm stay reachable only through a port-forward (the `master` realm has no brute-force protection);
-- redirect HTTP to HTTPS at the gateway, so `sslRequired: external` cannot be bypassed with a forged
-  `X-Forwarded-For`, and let Keycloak trust the headers only from the gateway (`KC_PROXY_TRUSTED_ADDRESSES`);
+- inside the cluster any pod could call Keycloak with its own `X-Forwarded-*` headers; limiting who may reach it
+  (NetworkPolicy, see NATS) or `KC_PROXY_TRUSTED_ADDRESSES` for the gateway's pods closes that;
 - once `hostname` is set, the admin console redirects to the public host; for a port-forward, set
   `KC_HOSTNAME_ADMIN` to the local URL or use the CLI below.
 
@@ -285,11 +288,15 @@ entry point itself, and the controller turns it into Envoy proxy pods and a Serv
 | --- | --- |
 | GatewayClass `rso-auctions` | Envoy Gateway as the controller, with the proxy settings below |
 | EnvoyProxy `edge-proxy` | one Envoy pod (64 MiB request, 256 MiB limit); its Service is a `LoadBalancer` with a public IP on AKS and `ClusterIP` on kind |
-| Gateway `edge` | one HTTP listener on port 80 for all hosts; routes only from the namespace `rso` |
+| Gateway `edge` | listeners for all hosts, routes only from the namespace `rso`: HTTPS on 443 (certificate below) and HTTP on 80, which only redirects to HTTPS; with `tls.enabled: false` everything on HTTP |
+| Certificate `edge-tls` (cert-manager) | one certificate for `<baseDomain>` and `*.<baseDomain>`: on kind from a CA of its own (`edge-ca`), on AKS from Let's Encrypt (DNS-01 on Cloudflare) |
+| HTTPRoute `https-redirect` | port 80: `301` to the same URL on `https` |
 | HTTPRoute `keycloak` | `<baseDomain>/auth/realms/rso-auctions/…` and `/auth/resources/…` → Keycloak |
 | HTTPRoute `tenant-<tenant>` | `<tenant>.<baseDomain>/catalog/…` → catalog-service, `/auction/…` → auction-service, with `X-Tenant-Id: <tenant>`; Quarkus' own endpoints (`/catalog/q/…`, `/auction/q/…`) only for OpenAPI and Swagger UI; everything else (`/`, `/racun`, …) → auction-web, the Angular app |
 | HTTPRouteFilter `edge-not-found` | a `404` answered by Envoy, for the other `/q/…` endpoints (health with its check details) |
 | ClientTrafficPolicy `edge` | removes headers that only the gateway may set from every request, before routing |
+| SecurityPolicy `tenant-<tenant>` | checks access tokens on the tenant's host: a valid Keycloak token of this tenant or none at all |
+| BackendTrafficPolicy `edge` | rate limits per client IP and per user (`429`) |
 
 **Tenants by host.** Every tenant (auction house) has its own host, `<tenant>.<baseDomain>` (`avto.auctions.…`,
 `tech.auctions.…`; an underscore in a tenant id becomes a hyphen). Its route sets `X-Tenant-Id` to the tenant; the
@@ -297,7 +304,7 @@ services trust this header, so it can only come from the gateway. A host that be
 tenant list in [`values/edge.yaml`](values/edge.yaml) must match `rso.tenants.ids` of both services (their
 `values-dev.yaml` and `values-prod.yaml`); a new tenant means adding it in all of them. Tenant ids follow the same
 rule everywhere (`[a-z]([a-z0-9_]{0,29}[a-z0-9])?`), so every id is a valid host name. Together with the `tenant` claim of the
-Keycloak token (checked by the services in a later step), a user of one auction house cannot reach another.
+Keycloak token (checked on the gateway and again by the services, below), a user of one auction house cannot reach another.
 
 **Keycloak on the base domain.** Only the realm `rso-auctions` (sign-in pages, tokens, keys) and the static
 resources of its pages are routed; the admin console (`/auth/admin`) and the `master` realm are not reachable through
@@ -314,6 +321,10 @@ Once Keycloak has its fixed public URL (`hostname`, with HTTPS), it no longer de
 (`backends.publicQuarkusEndpoints`); health and anything added later get `404` from the gateway. The Kubernetes
 probes call the pods directly, so they are not affected.
 
+**Trying the same in Docker Compose.** The Envoy of Compose ([`compose/envoy.yaml`](compose/envoy.yaml)) checks
+access tokens and the tenant the same way (Envoy's `jwt_authn` and `rbac` filters, written out by hand). TLS and the
+rate limits are only in the cluster: on Compose every client comes from the same address.
+
 **Paths stay unchanged.** Each service serves everything under its own prefix (`quarkus.http.root-path`: `/catalog`,
 `/auction`; Keycloak `/auth`), so the gateway needs no rewriting and the services' OpenAPI documents keep working.
 
@@ -324,8 +335,55 @@ service sslip.io answers every `*.127-0-0-1.sslip.io` name with `127.0.0.1`, so 
 DNS setup. Some routers and DNS filters (DNS-rebinding protection) refuse such answers; then `curl` with
 `--resolve avto.auctions.127-0-0-1.sslip.io:8080:127.0.0.1` or a line per host in `/etc/hosts` does the same.
 
-**Not yet** (later steps): HTTPS with certificates from cert-manager (with the domain), JWT validation and rate
-limits on the gateway, longer timeouts for the live prices (SSE), routes for a premium
+**HTTPS.** cert-manager (official chart, namespace `cert-manager`, [`values/cert-manager.yaml`](values/cert-manager.yaml))
+issues one certificate for the base domain and all tenant hosts (`*.<baseDomain>`) and renews it before it expires;
+the gateway ends TLS and talks plain HTTP to the services inside the cluster. Envoy then sets
+`X-Forwarded-Proto: https`, so Keycloak and the services build `https` URLs (token issuer, `Location`). Where the
+certificate comes from (`tls.issuer`):
+
+- **kind**: a CA of its own (`selfSigned`), so the browser warns until the CA is trusted. Its certificate:
+  `kubectl get secret edge-ca -n rso -o jsonpath='{.data.ca\.crt}' --context kind-rso | base64 -d > edge-ca.crt`
+  (for `curl --cacert edge-ca.crt`, or add it to the system keychain).
+- **AKS**: Let's Encrypt (`letsEncrypt`) with the DNS-01 challenge on Cloudflare, the only challenge that gives a
+  wildcard certificate. It needs a Cloudflare API token with Zone → DNS → Edit and Zone → Zone → Read, only for this
+  zone, in a Secret created by hand before the chart (never in this repository):
+  `kubectl create secret generic cloudflare-api-token -n rso --from-literal=api-token=<token> --context rso-cluster`.
+  For the first try, use Let's Encrypt's staging server (`--set tls.letsEncrypt.server=https://acme-staging-v02.api.letsencrypt.org/directory`):
+  the production one allows only a few failed attempts per hour. Once the staging certificate is issued, install
+  again without it (delete the Secret `edge-tls` so a production certificate is issued at once).
+- **HSTS** (`tls.hstsMaxAge`, AKS one year): every answer on HTTPS tells the browser to use only HTTPS for the
+  domain and its subdomains, so even the first plain-HTTP request is avoided next time. Off on kind (a browser would
+  remember it for the shared `sslip.io` names).
+
+**Access tokens on the gateway.** Every tenant route has a SecurityPolicy. A request without a token passes: the
+catalog, the auctions and the web app are public, and the services decide which endpoints need a signed-in user and
+which role. A request with a token passes only if the token is valid, i.e. signed with one of Keycloak's keys (fetched
+from Keycloak's Service inside the cluster), from the realm's public issuer (`https://<baseDomain>/auth/realms/rso-auctions`),
+for the audience `rso-api` and not expired (otherwise `401` from the gateway), and if its `tenant` claim is the tenant
+of the host (otherwise `403`). A user of one auction house is thus stopped at the gateway already; the services check
+token and tenant again and also the roles (defence in depth). The gateway passes the user's id (`sub`) on as
+`X-User-Id` for the per-user rate limits; a client's own `X-User-Id` is removed first. The answers of the gateway are
+plain text (`Jwt is expired`, `RBAC: access denied`), not the services' JSON errors.
+
+**Rate limits.** Counted by the Envoy pod itself (local rate limit, no Redis needed; with several proxy replicas every
+pod counts on its own, so the limits are per replica) and separately for every route rule: a client has its own
+allowance for the web app, for catalog-service and for auction-service of every tenant host, and for Keycloak
+(one bucket shared by all of them would need the global rate limit with Redis). Over the limit the gateway answers `429` with
+`X-RateLimit-Limit/-Remaining/-Reset`; when several rules match a request, the strictest one decides
+(`rateLimit` in [`helm/edge/values.yaml`](helm/edge/values.yaml)):
+
+| Rule | Counted per | Default |
+| --- | --- | --- |
+| every request (web app, API, Keycloak) | client IP, per route rule | 600 / minute |
+| sign-in and token requests to Keycloak (`POST /auth/realms/rso-auctions/…`), against password guessing | client IP | 30 / minute |
+| bids (`POST /auction/api/v1/auctions/<id>/bids`) | user | 30 / minute |
+| new auctions (`POST /auction/api/v1/auctions`) | user | 10 / minute |
+| new items (`POST /catalog/api/v1/items`) | user | 20 / minute |
+
+The client IP is the real one on AKS (the load balancer keeps it, `externalTrafficPolicy: Local`); only IPv4
+addresses are counted per client, as the cluster has no IPv6.
+
+**Not yet** (later steps): longer timeouts for the live prices (SSE), routes for a premium
 tenant's namespace, and limiting which pods may reach the services directly (NetworkPolicies; see NATS above for the
 missing policy engine on AKS).
 
@@ -333,16 +391,18 @@ missing policy engine on AKS).
 
 ```shell
 SVC=$(kubectl get svc -n envoy-gateway-system -l gateway.envoyproxy.io/owning-gateway-name=edge -o name --context kind-rso)
-kubectl port-forward -n envoy-gateway-system $SVC 8080:80 --context kind-rso
-curl http://avto.auctions.127-0-0-1.sslip.io:8080/catalog/api/v1/categories
-curl http://tech.auctions.127-0-0-1.sslip.io:8080/auction/api/v1/auctions
-curl http://auctions.127-0-0-1.sslip.io:8080/auth/realms/rso-auctions/.well-known/openid-configuration
+kubectl port-forward -n envoy-gateway-system $SVC 8443:443 8080:80 --context kind-rso
+kubectl get secret edge-ca -n rso -o jsonpath='{.data.ca\.crt}' --context kind-rso | base64 -d > edge-ca.crt
+curl --cacert edge-ca.crt https://avto.auctions.127-0-0-1.sslip.io:8443/catalog/api/v1/categories
+curl --cacert edge-ca.crt https://tech.auctions.127-0-0-1.sslip.io:8443/auction/api/v1/auctions
+curl --cacert edge-ca.crt https://auctions.127-0-0-1.sslip.io:8443/auth/realms/rso-auctions/.well-known/openid-configuration
+curl -i -H 'Host: avto.auctions.127-0-0-1.sslip.io' http://127.0.0.1:8080/   # 301 to https://avto…/ (a port in Host would stay in Location)
 ```
 
-The API works on any local port, except that the services' `Location` headers then name port 80 (the gateway
-sends no `X-Forwarded-Port`). Keycloak's sign-in in a browser needs the gateway on port 80: the gateway gives
-Keycloak the base domain without a port (`X-Forwarded-Host`), so its pages and redirects point at port 80:
-`sudo kubectl port-forward -n envoy-gateway-system $SVC 80:80 --context kind-rso`.
+The API works on any local port, except that the services' `Location` headers then name port 443 (the gateway
+sends no `X-Forwarded-Port`). Keycloak's sign-in in a browser needs the gateway on port 443: the gateway gives
+Keycloak the base domain without a port (`X-Forwarded-Host`), so its pages and redirects point at port 443:
+`sudo kubectl port-forward -n envoy-gateway-system $SVC 443:443 --context kind-rso`.
 
 **Upgrading Envoy Gateway:** read the release notes, then upgrade the CRDs first (Envoy Gateway's and the Gateway API
 ones, experimental channel as in the first install), because Helm installs a chart's CRDs only once and never
@@ -354,7 +414,8 @@ helm template eg-crds oci://docker.io/envoyproxy/gateway-crds-helm --version <ne
   | kubectl apply --server-side --force-conflicts -f - --context <context>
 ```
 
-**Removing it:** `helm uninstall edge -n rso` and `helm uninstall envoy-gateway -n envoy-gateway-system`. The CRDs
+**Removing it:** `helm uninstall edge -n rso`, `helm uninstall cert-manager -n cert-manager` and
+`helm uninstall envoy-gateway -n envoy-gateway-system`. The CRDs
 stay in the cluster (Helm does not delete them); on AKS the public IP of the gateway is released with the Service.
 
 ## Docker Compose
@@ -458,6 +519,8 @@ helm upgrade --install nats nats/nats --version 2.15.3 -f values/nats.yaml --kub
 helm upgrade --install keycloak helm/keycloak -f values/keycloak.yaml -f values/keycloak-kind.yaml --kube-context kind-rso -n rso --wait --timeout 10m
 helm upgrade --install envoy-gateway oci://docker.io/envoyproxy/gateway-helm --version 1.10.0 -f values/envoy-gateway.yaml \
   --kube-context kind-rso -n envoy-gateway-system --create-namespace --wait
+helm upgrade --install cert-manager oci://quay.io/jetstack/charts/cert-manager --version v1.21.3 -f values/cert-manager.yaml \
+  --kube-context kind-rso -n cert-manager --create-namespace --wait
 helm upgrade --install edge helm/edge -f values/edge.yaml -f values/edge-kind.yaml --kube-context kind-rso -n rso --wait
 ```
 
@@ -471,6 +534,8 @@ helm upgrade --install nats nats/nats --version 2.15.3 -f values/nats.yaml --kub
 helm upgrade --install keycloak helm/keycloak -f values/keycloak.yaml --kube-context rso-cluster -n rso --wait --timeout 10m
 helm upgrade --install envoy-gateway oci://docker.io/envoyproxy/gateway-helm --version 1.10.0 -f values/envoy-gateway.yaml \
   --kube-context rso-cluster -n envoy-gateway-system --create-namespace --wait
+helm upgrade --install cert-manager oci://quay.io/jetstack/charts/cert-manager --version v1.21.3 -f values/cert-manager.yaml \
+  --kube-context rso-cluster -n cert-manager --create-namespace --wait
 helm upgrade --install edge helm/edge -f values/edge.yaml -f values/edge-aks.yaml --kube-context rso-cluster -n rso --wait
 ```
 

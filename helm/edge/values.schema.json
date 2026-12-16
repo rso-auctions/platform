@@ -6,7 +6,10 @@
     "tenants",
     "gatewayClassName",
     "backends",
-    "proxy"
+    "proxy",
+    "tls",
+    "jwt",
+    "rateLimit"
   ],
   "additionalProperties": false,
   "properties": {
@@ -195,6 +198,177 @@
               ],
               "additionalProperties": {
                 "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "tls": {
+      "type": "object",
+      "required": [
+        "enabled",
+        "issuer",
+        "letsEncrypt",
+        "hstsMaxAge"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "issuer": {
+          "enum": [
+            "selfSigned",
+            "letsEncrypt"
+          ]
+        },
+        "letsEncrypt": {
+          "type": "object",
+          "required": [
+            "server",
+            "cloudflareTokenSecret"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "server": {
+              "type": "string",
+              "pattern": "^https://"
+            },
+            "cloudflareTokenSecret": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "hstsMaxAge": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "jwt": {
+      "type": "object",
+      "required": [
+        "issuer",
+        "audience",
+        "realm",
+        "keycloakPath"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "issuer": {
+          "type": "string",
+          "pattern": "^$|^https?://"
+        },
+        "audience": {
+          "type": "string",
+          "minLength": 1
+        },
+        "realm": {
+          "type": "string",
+          "minLength": 1
+        },
+        "keycloakPath": {
+          "type": "string",
+          "pattern": "^/[a-z0-9/-]*[a-z0-9]$"
+        }
+      }
+    },
+    "rateLimit": {
+      "type": "object",
+      "required": [
+        "perClientIp",
+        "signIn",
+        "perUser"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "perClientIp": {
+          "type": "object",
+          "required": [
+            "requests",
+            "unit"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "requests": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "unit": {
+              "enum": [
+                "Second",
+                "Minute",
+                "Hour",
+                "Day"
+              ]
+            }
+          }
+        },
+        "signIn": {
+          "type": "object",
+          "required": [
+            "requests",
+            "unit"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "requests": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "unit": {
+              "enum": [
+                "Second",
+                "Minute",
+                "Hour",
+                "Day"
+              ]
+            }
+          }
+        },
+        "perUser": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "method",
+              "path",
+              "requests",
+              "unit"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "method": {
+                "enum": [
+                  "GET",
+                  "POST",
+                  "PUT",
+                  "PATCH",
+                  "DELETE"
+                ]
+              },
+              "path": {
+                "type": "string",
+                "pattern": "^/"
+              },
+              "requests": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "unit": {
+                "enum": [
+                  "Second",
+                  "Minute",
+                  "Hour",
+                  "Day"
+                ]
               }
             }
           }
