@@ -144,6 +144,7 @@ services:
       QUARKUS_DATASOURCE_JDBC_URL: jdbc:postgresql://auction-db:5432/auction
       QUARKUS_DATASOURCE_USERNAME: auction
       QUARKUS_DATASOURCE_PASSWORD: auction
+      QUARKUS_OIDC_AUTH_SERVER_URL: http://keycloak:8080/auth/realms/rso-auctions
       # gRPC to catalog-service, found through DNS as in the cluster (Docker's DNS instead of the headless Service).
       QUARKUS_STORK_CATALOG_SERVICE_SERVICE_DISCOVERY_HOSTNAME: catalog-service
       QUARKUS_STORK_CATALOG_SERVICE_SERVICE_DISCOVERY_PORT: "9000"
@@ -151,6 +152,8 @@ services:
     mem_limit: 512m
     depends_on:
       auction-db:
+        condition: service_healthy
+      keycloak:
         condition: service_healthy
 
   auction-web:

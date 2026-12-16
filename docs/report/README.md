@@ -1,0 +1,10 @@
+# Poročilo: RSO Auctions
+
+Poročilo nastaja sproti, po eno poglavje za vsako zahtevo, ko je ta narejena. Na koncu se poglavja zložijo v končno
+poročilo. Vsako poglavje pove, kaj zahteva pomeni v tem projektu, kako je narejeno (s potmi do kode) in kako se
+preveri.
+
+| Zahteva | Poglavje | Stanje |
+| --- | --- | --- |
+| 13 Odpornost na napake | [13-odpornost.md](13-odpornost.md) | narejeno |
+| 17 GraphQL in gRPC | [17-graphql-grpc.md](17-graphql-grpc.md) | narejeno |
