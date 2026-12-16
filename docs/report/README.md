@@ -10,4 +10,5 @@ preveri.
 | 13 Odpornost na napake | [13-odpornost.md](13-odpornost.md) | narejeno |
 | 14 Upravljanje konfiguracije | [14-konfiguracija.md](14-konfiguracija.md) | narejeno |
 | 17 GraphQL in gRPC | [17-graphql-grpc.md](17-graphql-grpc.md) | narejeno |
+| 18 Sporočilni sistem | [18-sporocilni-sistem.md](18-sporocilni-sistem.md) | narejeno |
 | 23 API Gateway | [23-api-gateway.md](23-api-gateway.md) | narejeno (na AKS po domeni) |

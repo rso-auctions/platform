@@ -43,8 +43,9 @@ varnostni pregled. Njena poraba je omejena, zato ne more zasesti gruče na raču
    - `TenantScope` nastavi najemnika za kodo zunaj zahteve HTTP (klici gRPC, porabniki NATS).
 5. **gRPC.** auction-service pošlje najemnika v metapodatku `x-tenant-id`. catalog-service ga preveri z enakim
    pravilom kot REST.
-6. **NATS** (v delu): najemnik bo v subjectu (`auction.<najemnik>.…`) in v vsebini dogodka, porabnik pa bo dogodek
-   obdelal v `TenantScope` tega najemnika.
+6. **NATS.** Najemnik je v subjectu (`auction.<najemnik>.…`) in v vsebini dogodka. Porabnik v catalog-service
+   filtrira samo svoje najemnike, zavrže dogodek, pri katerem se subject in vsebina ne ujemata, in ga obdela v
+   `TenantScope` tega najemnika (poglavje 18). Premium kopija ima svoje trajno ime porabnika.
 
 ## Premium najemnik v svojem namespaceu
 

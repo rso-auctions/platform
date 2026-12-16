@@ -92,9 +92,10 @@ A release named `nats` creates:
 | ConfigMap `nats-config` | the server configuration rendered by the chart |
 | PodDisruptionBudget `nats` | `maxUnavailable: 1`, so it never blocks a node drain |
 
-**Streams belong to the services** (implemented with the event publishing in the services). Each service creates
-and updates its own stream on startup, so a stream changes together with the code that writes it: auction-service
-the stream `AUCTIONS` (subjects `auction.<tenant>.<event>`), catalog-service `CATALOG` (`catalog.<tenant>.<event>`).
+**Streams belong to the services.** Each service creates and updates its own stream before it first publishes, so a
+stream changes together with the code that writes it: auction-service the stream `AUCTIONS` (subjects
+`auction.<tenant>.<event>`, at most 7 days and 512 MiB; consumed by catalog-service), later catalog-service
+`CATALOG` (`catalog.<tenant>.<event>`, once another service needs its events).
 The tenant in the subject lets a consumer filter by tenant. The consumers that update read models and statuses are
 durable, so a service that was down reads the events it missed when it starts again; the live price updates for
 the browser (SSE) use short-lived subscriptions that need no history.
@@ -115,8 +116,11 @@ Rules for the services' streams:
 
 - One server: no JetStream replication. A restart or a node drain means a short outage (seconds; about a minute if
   the disk moves to another node), during which nothing can be published. auction-service keeps its events in its
-  event store, which is also its outbox, and publishes them afterwards. catalog-service publishes its events through
-  an outbox table as well, so a NATS outage delays its events instead of losing them or failing the user's request. The data survives on the volume; moving the Azure Disk to another node adds about a minute. Three
+  event store, which is also its outbox, and publishes them afterwards (measured on Docker Compose: the auction was
+  created with NATS stopped, published within a second of NATS starting again, and catalog-service, whose
+  consumer pulls again after missed heartbeats, updated the item 12 s after NATS was back). catalog-service will
+  publish through an outbox table as well, so a NATS outage delays events instead of losing them or failing the
+  user's request. The data survives on the volume; moving the Azure Disk to another node adds about a minute. Three
   servers would be needed for replicated streams, which the two-node cluster cannot afford.
 - Streams are file-backed only (`memoryStore` disabled). `GOMEMLIMIT` (200 MiB) is a soft limit: the Go garbage
   collector works harder as the heap approaches it, well before the container limit of 256 MiB.
