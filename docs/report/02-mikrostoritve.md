@@ -24,6 +24,9 @@ flowchart LR
     N -- dogodki --> C
     C --> CB[(baza kataloga)]
     A --> AB[(baza dražb)]
+    C -- fotografije --> B[(Blob Storage)]
+    B -- nova fotografija --> F[thumbnail-function]
+    F -- manjše slike --> B
 ```
 
 ## Kako storitvi sodelujeta
@@ -36,6 +39,9 @@ Pot enega predmeta pokaže, zakaj sta med storitvama dva načina komunikacije.
 3. Dražba je razpisana. Katalog mora predmet označiti kot "na dražbi", a na to nihče ne čaka, zato auction-service pošlje
    **dogodek** v NATS. Če katalog takrat ne dela, dogodek počaka.
 4. Dražba se konča. Tudi to katalog izve z dogodkom in predmet označi kot prodan ali spet prost.
+
+Fotografije predmetov so v Azure Blob Storage. Manjše slike iz njih naredi funkcija brez strežnika
+([16](16-serverless.md)).
 
 Odgovor, ki ga potrebujemo za nadaljevanje, je torej klic. Obvestilo o nečem, kar se je že zgodilo, je dogodek. Več je v
 poglavjih [17](17-graphql-grpc.md) in [18](18-sporocilni-sistem.md).

@@ -385,6 +385,7 @@ allowance for the web app, for catalog-service and for auction-service of every 
 | bids (`POST /auction/api/v1/auctions/<id>/bids`) | user | 30 / minute |
 | new auctions (`POST /auction/api/v1/auctions`) | user | 10 / minute |
 | new items (`POST /catalog/api/v1/items`) | user | 20 / minute |
+| photos (`PUT /catalog/api/v1/items/{id}/photo`) | user | 20 / minute |
 
 The client IP is the real one on AKS (the load balancer keeps it, `externalTrafficPolicy: Local`); only IPv4
 addresses are counted per client, as the cluster has no IPv6.
@@ -436,6 +437,8 @@ The whole system on one machine, without Kubernetes, for local development and q
 | --- | --- |
 | `catalog-db`, `auction-db`, `keycloak-db` | PostgreSQL 18.7, one per service, data in named volumes |
 | `nats` | NATS 2.15.3 with JetStream (file storage); `localhost:4222` |
+| `azurite` | Azurite 3.38.0, the emulator of Azure Blob Storage, for photos of items; `localhost:10000` |
+| `thumbnail-function` | the Azure Functions host with [`thumbnail-function`](https://github.com/rso-auctions/thumbnail-function), which makes the public sizes of photos; image built from the neighbouring checkout (x86-64 only, emulated on Apple silicon) |
 | `keycloak-realm` | renders the realm file from [`helm/keycloak`](helm/keycloak) with [`compose/keycloak-values.yaml`](compose/keycloak-values.yaml) on every start, then exits; the chart stays the only source of the realm |
 | `keycloak` | Keycloak 26.8.2 with the realm `rso-auctions`; its public address is fixed to `http://auctions.localhost:8000/auth`, the admin console is on `http://localhost:8180/auth/admin` (user `admin`, password `admin`) |
 | `catalog-service`, `auction-service`, `auction-web` | images built from the neighbouring checkouts (`../catalog-service`, …), with the tenants `avto` and `tech`; the services with the cluster's memory limit (512 MiB, half of it heap); auction-service reads its rules from [`compose/auction-rules/rules.yaml`](compose/auction-rules/rules.yaml), and an edit there applies within 10 s without a restart |
@@ -450,7 +453,7 @@ do not, need a line per host in `/etc/hosts` (`127.0.0.1 avto.auctions.localhost
 `127.0.0.1` only (macOS tries `::1` first; browsers and curl then fall back to `127.0.0.1`). Passwords in the file
 are fixed and meant only for this machine.
 
-**Starting it.** The repositories `catalog-service`, `auction-service` and `auction-web` are checked out next to
+**Starting it.** The repositories `catalog-service`, `auction-service`, `auction-web` and `thumbnail-function` are checked out next to
 `platform`, with their build requirements: JDK 25 and a `GITHUB_TOKEN` for the `contracts` artifact
 ([catalog-service](https://github.com/rso-auctions/catalog-service#requirements)), Node.js 24 or 26
 ([auction-web](https://github.com/rso-auctions/auction-web#requirements)). Build the applications first (the images
@@ -461,6 +464,7 @@ export GITHUB_TOKEN=$(gh auth token)
 (cd ../catalog-service && ./mvnw package -DskipTests)
 (cd ../auction-service && ./mvnw package -DskipTests)
 (cd ../auction-web && npm ci && npm run build)
+(cd ../thumbnail-function && npm ci && npm run build)
 docker compose -f compose/compose.yaml up -d --build --wait
 ```
 

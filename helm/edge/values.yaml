@@ -89,6 +89,11 @@ rateLimit:
       path: /catalog/api/v1/items/?(\?.*)?
       requests: 20
       unit: Minute
+    - name: photos
+      method: PUT
+      path: /catalog/api/v1/items/[^/?]+/photo/?(\?.*)?
+      requests: 20
+      unit: Minute
 
 # The Envoy proxy pods.
 proxy:

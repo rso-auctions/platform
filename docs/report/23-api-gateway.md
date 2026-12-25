@@ -92,7 +92,7 @@ omeji zahteve z lokalnim rate limitom: šteje pod Envoy sam, brez Redisa. Nad me
 | vse zahteve | IP odjemalca, posebej za vsako pravilo poti (spletna aplikacija, catalog, auction na vsakem hostu, Keycloak) | 600 / min | en odjemalec ne more preplaviti storitev |
 | prijava in žetoni v Keycloaku (`POST`) | IP odjemalca | 30 / min | proti ugibanju gesel |
 | ponudbe (`POST …/auctions/<id>/bids`) | uporabnik | 30 / min | najpogostejša in najdražja operacija; omejitev po uporabniku ne kaznuje vseh za enim IP-jem (NAT) |
-| nove dražbe, novi predmeti (`POST`) | uporabnik | 10 / min, 20 / min | pisanje v bazo in klic gRPC |
+| nove dražbe, novi predmeti (`POST`), fotografije (`PUT`) | uporabnik | 10 / min, 20 / min, 20 / min | pisanje v bazo, klic gRPC, pomnilnik ob nalaganju |
 
 **Omejitve lokalnega štetja.**
 - Vsaka replika Envoya šteje zase. Pri eni repliki to ni pomembno.

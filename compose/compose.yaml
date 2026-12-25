@@ -53,6 +53,29 @@ services:
     ports:
       - 127.0.0.1:4222:4222
 
+  # Blob Storage emulator: photos of items. In the cloud this is a storage account.
+  azurite:
+    image: mcr.microsoft.com/azure-storage/azurite:3.38.0
+    command: [azurite, --blobHost, 0.0.0.0, --queueHost, 0.0.0.0, --location, /data, --skipApiVersionCheck]
+    volumes:
+      - azurite:/data
+    ports:
+      - 127.0.0.1:10000:10000
+
+  # Makes the public sizes of photos: the Azure Functions host with the function, triggered by new files in Azurite.
+  thumbnail-function:
+    build: ../../thumbnail-function
+    image: rso-auctions/thumbnail-function:local
+    environment:
+      # Azurite's fixed account and key, the same in every installation (published in its documentation).
+      AzureWebJobsStorage: &photos >-
+        DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://azurite:10000/devstoreaccount1;QueueEndpoint=http://azurite:10001/devstoreaccount1;
+      PhotosStorage: *photos
+      # Azurite sends no events, so the host looks for new files itself (in Azure, Event Grid calls the function).
+      PHOTOS_TRIGGER: scan
+    depends_on:
+      - azurite
+
   # Renders the realm file from chart helm/keycloak (the single source of the realm) with keycloak-values.yaml,
   # into the volume Keycloak imports from; then exits.
   keycloak-realm:
@@ -125,6 +148,7 @@ services:
       QUARKUS_DATASOURCE_JDBC_URL: jdbc:postgresql://catalog-db:5432/catalog
       QUARKUS_DATASOURCE_USERNAME: catalog
       QUARKUS_DATASOURCE_PASSWORD: catalog
+      RSO_PHOTOS_CONNECTION_STRING: *photos
       # Keycloak inside the network; it announces its public address as the token issuer (KC_HOSTNAME).
       QUARKUS_OIDC_AUTH_SERVER_URL: http://keycloak:8080/auth/realms/rso-auctions
       # Memory as in the cluster (the services' Helm values): 512 MiB, half of it heap (read by run-java.sh).
@@ -281,6 +305,7 @@ services:
       - 127.0.0.1:8025:8025
 
 volumes:
+  azurite:
   catalog-db:
   auction-db:
   keycloak-db:

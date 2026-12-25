@@ -8,6 +8,7 @@ gradi in namešča samostojno:
 | [catalog-service](https://github.com/rso-auctions/catalog-service) | mikrostoritev kataloga: predmeti, moderacija, iskanje |
 | [auction-service](https://github.com/rso-auctions/auction-service) | mikrostoritev dražb: razpis, licitiranje, pravila |
 | [auction-web](https://github.com/rso-auctions/auction-web) | grafični vmesnik (Angular) |
+| [thumbnail-function](https://github.com/rso-auctions/thumbnail-function) | funkcija Azure, ki iz fotografij naredi manjše slike |
 | [contracts](https://github.com/rso-auctions/contracts) | pogodba gRPC (`.proto`), objavljena kot verzioniran paket |
 | [platform](https://github.com/rso-auctions/platform) | skupna infrastruktura (baze, NATS, Keycloak, gateway), Docker Compose in to poročilo |
 

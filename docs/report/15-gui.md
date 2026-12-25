@@ -69,7 +69,7 @@ Angular se zgradi v statične datoteke, ki jih v podu streže nginx. Aplikacija 
 
 Po zagonu Docker Compose in demo podatkov (koraka sta v [24](24-iam-oidc.md#kako-smo-preverili)):
 
-1. Na <http://avto.auctions.localhost:8000> se prijavi kot `avto-prodajalec`, dodaj predmet in ga pošlji v pregled.
+1. Na <http://avto.auctions.localhost:8000> se prijavi kot `avto-prodajalec`, dodaj predmet s fotografijo in ga pošlji v pregled.
 2. Kot `avto-moderator` ga na strani *Pregled predmetov* odobri.
 3. Kot prodajalec razpiši dražbo, kot `avto-kupec` v zasebnem oknu ponudi. V obeh oknih se cena spremeni hkrati.
 4. Odpri še <http://tech.auctions.localhost:8000>: druga hiša, drugi predmeti, druga barva.
@@ -80,5 +80,5 @@ brskalniku. Avtomatski testi strani so v repozitoriju
 
 ## Omejitve
 
-- Predmeti še nimajo fotografij.
+- Seznam dražb na prvi strani še ne kaže fotografij; v katalogu in na strani dražbe so.
 - Prijavna stran je Keycloakova in še ni v barvah hiše.

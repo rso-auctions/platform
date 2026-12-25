@@ -19,6 +19,7 @@ preveri.
 | 13 Odpornost na napake | [13-odpornost.md](13-odpornost.md) | narejeno |
 | 14 Upravljanje konfiguracije | [14-konfiguracija.md](14-konfiguracija.md) | narejeno |
 | 15 Grafični vmesnik | [15-gui.md](15-gui.md) | narejeno (na AKS še ni trenutne različice) |
+| 16 Serverless | [16-serverless.md](16-serverless.md) | deluje lokalno, v Azure še ni nameščeno |
 | 17 GraphQL in gRPC | [17-graphql-grpc.md](17-graphql-grpc.md) | narejeno |
 | 18 Sporočilni sistem | [18-sporocilni-sistem.md](18-sporocilni-sistem.md) | narejeno |
 | 19 Centralizirano beleženje | [19-belezenje.md](19-belezenje.md) | narejeno (na AKS še ni nameščeno) |
