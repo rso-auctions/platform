@@ -7,7 +7,9 @@ preveri.
 | Zahteva | Poglavje | Stanje |
 | --- | --- | --- |
 | 1 Repozitorij | [01-repozitorij.md](01-repozitorij.md) | narejeno |
+| 2 Mikrostoritve in cloud-native | [02-mikrostoritve.md](02-mikrostoritve.md) | narejeno (na AKS še ni trenutne različice) |
 | 3 Baza na storitev | [03-baza-na-storitev.md](03-baza-na-storitev.md) | narejeno |
+| 4 Dokumentacija | [04-dokumentacija.md](04-dokumentacija.md) | narejeno |
 | 5 Dokumentacija API | [05-api-dokumentacija.md](05-api-dokumentacija.md) | narejeno |
 | 6 CI/CD | [06-ci-cd.md](06-ci-cd.md) | narejeno |
 | 7 Helm | [07-helm.md](07-helm.md) | narejeno |
@@ -21,3 +23,4 @@ preveri.
 | 19 Centralizirano beleženje | [19-belezenje.md](19-belezenje.md) | narejeno (na AKS še ni nameščeno) |
 | 20 Zbiranje metrik | [20-metrike.md](20-metrike.md) | narejeno (na AKS še ni nameščeno) |
 | 23 API Gateway | [23-api-gateway.md](23-api-gateway.md) | narejeno (na AKS po domeni) |
+| 24 IAM, OAuth2, OIDC | [24-iam-oidc.md](24-iam-oidc.md) | narejeno (na AKS še ni trenutne različice) |
