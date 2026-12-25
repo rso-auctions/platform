@@ -1,0 +1,16 @@
+# Prometheus for Docker Compose: the same job labels as in the cluster, so the dashboards work in both.
+global:
+  scrape_interval: 5s
+scrape_configs:
+  - job_name: auction-service
+    metrics_path: /auction/q/metrics
+    dns_sd_configs: # every replica (docker compose up --scale auction-service=2)
+      - names: [auction-service]
+        type: A
+        port: 8080
+  - job_name: catalog-service
+    metrics_path: /catalog/q/metrics
+    dns_sd_configs:
+      - names: [catalog-service]
+        type: A
+        port: 8080

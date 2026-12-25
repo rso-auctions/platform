@@ -9,6 +9,7 @@ system also runs on one machine with Docker Compose ([`compose/`](compose), see 
 | PostgreSQL 18 | [`helm/postgres`](helm/postgres) | `catalog-db` ([`values/catalog-db.yaml`](values/catalog-db.yaml)), `auction-db` ([`values/auction-db.yaml`](values/auction-db.yaml)), `keycloak-db` ([`values/keycloak-db.yaml`](values/keycloak-db.yaml)) |
 | NATS 2.15 with JetStream | official chart `nats/nats` 2.15.3 | `nats` ([`values/nats.yaml`](values/nats.yaml)) |
 | Envoy Gateway 1.10 (Gateway API) | official chart `oci://docker.io/envoyproxy/gateway-helm` 1.10.0, and [`helm/edge`](helm/edge) | `envoy-gateway` in namespace `envoy-gateway-system` ([`values/envoy-gateway.yaml`](values/envoy-gateway.yaml)); `edge` ([`values/edge.yaml`](values/edge.yaml) with [`edge-kind.yaml`](values/edge-kind.yaml) or [`edge-aks.yaml`](values/edge-aks.yaml)) |
+| Prometheus 3.17, Grafana 13.4 | official charts `prometheus-community/prometheus` 31.3.1, `grafana-community/grafana` 15.5.4 | `prometheus`, `grafana` in namespace `monitoring` ([`values/prometheus.yaml`](values/prometheus.yaml), [`values/grafana.yaml`](values/grafana.yaml)) |
 | Keycloak 26.8 | [`helm/keycloak`](helm/keycloak) | `keycloak` ([`values/keycloak.yaml`](values/keycloak.yaml), on kind with [`keycloak-kind.yaml`](values/keycloak-kind.yaml)) with its database `keycloak-db` ([`values/keycloak-db.yaml`](values/keycloak-db.yaml), `postgres` chart) |
 
 Every service has its own database (database per service): one release of the `postgres` chart per service, in the
@@ -391,7 +392,7 @@ addresses are counted per client, as the cluster has no IPv6.
 route rule of its own without a request timeout (`backends.services.auction.streamingPaths` in the chart); everything
 else keeps Envoy's 15 s.
 
-**Not yet** (later steps): routes for a premium tenant's namespace, and limiting which pods may reach the services directly (NetworkPolicies; see NATS above for the
+**Not yet** (later step): limiting which pods may reach the services directly (NetworkPolicies; see NATS above for the
 missing policy engine on AKS).
 
 **Trying it on kind** (after deploying everything below and the two services):
@@ -505,6 +506,48 @@ docker compose -f compose/compose.yaml up -d --wait
 one instance of everything; health checks only for the databases and Keycloak, which their dependants wait for
 (Envoy starts without waiting and finds the services once they answer).
 
+## Monitoring
+
+Prometheus reads the metrics of catalog-service and auction-service from every replica (`/catalog/q/metrics`,
+`/auction/q/metrics`), and Grafana shows them on the dashboard
+[`monitoring/dashboards/auctions.json`](monitoring/dashboards/auctions.json): bidding (bids by outcome, answer times,
+conflicts, events read per bid), auctions and events (running auctions, live streams, events waiting for NATS), and
+the services themselves (requests, errors, CPU, memory). The same dashboard is used on Compose and in the cluster, and
+its variable *Najemnik* limits the panels with a tenant (not answer times and database connections) to one.
+
+On Compose, with the stack running:
+
+```shell
+docker compose --profile monitoring up -d prometheus grafana   # in compose/
+```
+
+Grafana is then on <http://localhost:3000> without a sign-in, Prometheus on <http://localhost:9090>.
+
+In the cluster both live in the namespace `monitoring`, from their official charts
+([`values/prometheus.yaml`](values/prometheus.yaml), [`values/grafana.yaml`](values/grafana.yaml); commands in
+[Deploying](#deploying)). Prometheus finds the pods through the Kubernetes API by their label
+`app.kubernetes.io/name`, so new replicas and the premium tenant's services need no configuration; that tenant's
+NetworkPolicy lets the namespace `monitoring` in. It keeps 7 days or 3 GB. Neither is reachable from outside:
+
+```shell
+kubectl port-forward -n monitoring svc/grafana 3000:80
+kubectl get secret -n monitoring grafana -o jsonpath='{.data.admin-password}' | base64 -d   # user admin
+```
+
+Change a dashboard in the browser, export it as JSON and replace the file: changes made only in the browser are lost
+when Grafana restarts.
+
+### Load test
+
+[`loadtest/run.sh`](loadtest/run.sh) makes a new auction on the Compose stack and lets 20 bidders bid on it with
+[k6](https://k6.io) (in a container), by default 40 bids a second for 3 minutes. It needs the demo users and `jq`, and
+leaves the auction and its bidders (`avto-load-01` to `-20`) behind. It fails if a bid gets neither accepted nor
+refused by the rules, or if k6 cannot keep up the rate.
+
+```shell
+loadtest/run.sh          # or: loadtest/run.sh <bids per second> <seconds, at most 270>
+```
+
 ## Premium tenant
 
 Two ways of keeping tenants (auction houses) apart run side by side:
@@ -514,7 +557,7 @@ Two ways of keeping tenants (auction houses) apart run side by side:
 | Services | one copy of catalog-service and auction-service in `rso` for all of them | its own copy in the namespace `tenant-premium` |
 | Data | a PostgreSQL schema per tenant (`tenant_avto`, …) in the shared databases | its own databases (`catalog-db`, `auction-db`) in its namespace |
 | Resources | shared | a ResourceQuota of its own: an upper bound, so it cannot starve the others (it reserves nothing for the tenant) |
-| Network | the gateway's routes and the services' tenant checks | in addition a NetworkPolicy: no pod outside its namespace except the gateway reaches its services or databases |
+| Network | the gateway's routes and the services' tenant checks | in addition a NetworkPolicy: from outside its namespace only the gateway and Prometheus reach its services, and nobody its databases |
 | Shared by all | Keycloak (one realm, the `tenant` claim), NATS, the gateway with its policies, the web app | the same |
 
 **The namespace** comes from the chart [`helm/tenant-namespace`](helm/tenant-namespace), with
@@ -524,7 +567,7 @@ Two ways of keeping tenants (auction houses) apart run side by side:
 | --- | --- |
 | ResourceQuota `tenant` | requests 1 CPU and 1.75 GiB memory, memory limits 3 GiB, 10 pods, 2 volumes with 10 GiB, no LoadBalancer or NodePort Services: one replica of each service and both databases, plus one extra pod of both services while they roll out at the same time |
 | LimitRange `tenant` | requests (50m CPU, 128 MiB) and a limit (256 MiB) for a container that sets none, since the quota refuses pods without them; at most 1 GiB per container |
-| NetworkPolicy `tenant-ingress` | incoming traffic only from pods of the same namespace (auction-service → catalog-service over gRPC, services → databases) and from the gateway's Envoy pods to port 8080; outgoing traffic stays open (Keycloak and NATS in `rso`, DNS, external APIs) |
+| NetworkPolicy `tenant-ingress` | incoming traffic only from pods of the same namespace (auction-service → catalog-service over gRPC, services → databases) and to port 8080 from the gateway's Envoy pods and the namespace `monitoring` (Prometheus); outgoing traffic stays open (Keycloak and NATS in `rso`, DNS, external APIs) |
 | ReferenceGrant `routes-from-rso` | lets the gateway's routes in `rso` send traffic to Services in this namespace (Gateway API refuses cross-namespace backends without it) |
 
 **The gateway.** `isolatedTenants` in [`values/edge.yaml`](values/edge.yaml) gives `premium.<baseDomain>` the same
@@ -547,12 +590,14 @@ everything is down for a while, and the cluster cannot go back to the old data p
 
 ## Deploying
 
-Requirements: `kubectl` and `helm`, with the right cluster selected via `--kube-context`, and the NATS chart
-repository (once):
+Requirements: `kubectl` and `helm`, with the right cluster selected via `--kube-context`, and the chart
+repositories (once):
 
 ```shell
 helm repo add nats https://nats-io.github.io/k8s/helm/charts/
-helm repo update nats
+helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
+helm repo add grafana-community https://grafana-community.github.io/helm-charts
+helm repo update
 ```
 
 Local kind cluster (`kind create cluster --name rso`):
@@ -573,6 +618,10 @@ for db in catalog-db auction-db; do
   helm upgrade --install $db helm/postgres -f values/$db.yaml --kube-context kind-rso -n tenant-premium --wait
 done
 helm upgrade --install edge helm/edge -f values/edge.yaml -f values/edge-kind.yaml --kube-context kind-rso -n rso --wait
+helm upgrade --install prometheus prometheus-community/prometheus --version 31.3.1 -f values/prometheus.yaml \
+  --kube-context kind-rso -n monitoring --create-namespace --wait
+helm upgrade --install grafana grafana-community/grafana --version 15.5.4 -f values/grafana.yaml \
+  --set-file dashboards.rso.auctions.json=monitoring/dashboards/auctions.json --kube-context kind-rso -n monitoring --wait
 ```
 
 AKS (`rso-cluster`; fetch the credentials once with `az aks get-credentials -g rso-rg -n rso-cluster`):
@@ -593,6 +642,10 @@ for db in catalog-db auction-db; do
   helm upgrade --install $db helm/postgres -f values/$db.yaml --kube-context rso-cluster -n tenant-premium --wait
 done
 helm upgrade --install edge helm/edge -f values/edge.yaml -f values/edge-aks.yaml --kube-context rso-cluster -n rso --wait
+helm upgrade --install prometheus prometheus-community/prometheus --version 31.3.1 -f values/prometheus.yaml \
+  --kube-context rso-cluster -n monitoring --create-namespace --wait
+helm upgrade --install grafana grafana-community/grafana --version 15.5.4 -f values/grafana.yaml \
+  --set-file dashboards.rso.auctions.json=monitoring/dashboards/auctions.json --kube-context rso-cluster -n monitoring --wait
 ```
 
 To move to a newer NATS version, change `--version` in both commands and the version in this README together, after

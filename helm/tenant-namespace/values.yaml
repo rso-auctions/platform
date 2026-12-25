@@ -35,5 +35,5 @@ limitRange:
 
 # Port of the services' HTTP API, the only port the gateway may reach.
 servicePort: 8080
-# Further namespaces allowed to reach servicePort, e.g. monitoring for Prometheus later.
-extraIngressNamespaces: []
+# Further namespaces allowed to reach servicePort: Prometheus reads the services' metrics.
+extraIngressNamespaces: [monitoring]

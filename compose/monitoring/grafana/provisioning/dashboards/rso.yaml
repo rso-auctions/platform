@@ -1,0 +1,7 @@
+apiVersion: 1
+providers:
+  - name: rso
+    folder: RSO Auctions
+    type: file
+    options:
+      path: /dashboards

@@ -221,6 +221,32 @@ services:
       auction-service:
         condition: service_started
 
+  # Metrics, only with --profile monitoring (see README): Prometheus on http://localhost:9090, Grafana with the
+  # dashboards of ../monitoring on http://localhost:3000 (no sign-in; this machine only).
+  prometheus:
+    image: docker.io/prom/prometheus:v3.17.0
+    profiles: [monitoring]
+    command: [--config.file=/etc/prometheus/prometheus.yml, --storage.tsdb.retention.time=2d]
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus:/prometheus
+    ports:
+      - 127.0.0.1:9090:9090
+
+  grafana:
+    image: docker.io/grafana/grafana:13.4.1
+    profiles: [monitoring]
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ../monitoring/dashboards:/dashboards:ro
+    ports:
+      - 127.0.0.1:3000:3000
+
 volumes:
   catalog-db:
   auction-db:
@@ -228,3 +254,4 @@ volumes:
   nats:
   keycloak-realm:
   demo-seed:
+  prometheus:

@@ -1,0 +1,100 @@
+# Prometheus for the services' metrics, from the official chart prometheus-community/prometheus (version pinned in the
+# README). Only the server: alerts are Grafana's, and the two small nodes have no room for what is not looked at.
+
+alertmanager:
+  enabled: false
+kube-state-metrics:
+  enabled: false
+prometheus-node-exporter:
+  enabled: false
+prometheus-pushgateway:
+  enabled: false
+configmapReload:
+  prometheus:
+    # The sidecar that reloads a changed configuration; without it Prometheus would keep the old one.
+    resources:
+      requests:
+        cpu: 5m
+        memory: 16Mi
+      limits:
+        memory: 64Mi
+
+# Only what finding our pods needs. The chart's own ClusterRole could read every ConfigMap in the cluster.
+rbac:
+  create: false
+extraManifests:
+  - |
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: ClusterRole
+    metadata:
+      name: prometheus-pod-discovery
+    rules:
+      - apiGroups: [""]
+        resources: [pods]
+        verbs: [get, list, watch]
+  - |
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: ClusterRoleBinding
+    metadata:
+      name: prometheus-pod-discovery
+    roleRef:
+      apiGroup: rbac.authorization.k8s.io
+      kind: ClusterRole
+      name: prometheus-pod-discovery
+    subjects:
+      - kind: ServiceAccount
+        name: prometheus-server
+        namespace: {{ .Release.Namespace }}
+
+server:
+  global:
+    scrape_interval: 15s
+    scrape_timeout: 10s
+  retention: 7d
+  retentionSize: 3GB # whichever comes first; the volume holds 4 GiB
+  persistentVolume:
+    size: 4Gi # Standard SSD's smallest billing tier (E1)
+  strategy:
+    type: Recreate # the volume can be attached to one pod only
+  resources:
+    requests:
+      cpu: 50m
+      memory: 256Mi
+    limits:
+      memory: 512Mi
+
+# Instead of the chart's jobs for everything in a cluster: the HTTP port of our services' pods, every replica in every
+# namespace (the premium tenant's too). Metrics keep the service's name as job, as in compose/monitoring.
+scrapeConfigs:
+  prometheus: { enabled: true }
+  kubernetes-api-servers: { enabled: false }
+  kubernetes-nodes: { enabled: false }
+  kubernetes-nodes-cadvisor: { enabled: false }
+  kubernetes-service-endpoints: { enabled: false }
+  kubernetes-service-endpoints-slow: { enabled: false }
+  prometheus-pushgateway: { enabled: false }
+  kubernetes-services: { enabled: false }
+  kubernetes-pods: { enabled: false }
+  kubernetes-pods-slow: { enabled: false }
+
+extraScrapeConfigs: |
+  - job_name: services
+    kubernetes_sd_configs:
+      - role: pod
+        namespaces:
+          names: [rso, tenant-premium]
+    relabel_configs:
+      - source_labels: [__meta_kubernetes_pod_label_app_kubernetes_io_name, __meta_kubernetes_pod_container_port_name]
+        regex: (auction-service|catalog-service);http
+        action: keep
+      # auction-service -> /auction/q/metrics
+      - source_labels: [__meta_kubernetes_pod_label_app_kubernetes_io_name]
+        regex: (.+)-service
+        target_label: __metrics_path__
+        replacement: /$1/q/metrics
+      - source_labels: [__meta_kubernetes_pod_label_app_kubernetes_io_name]
+        target_label: job
+      - source_labels: [__meta_kubernetes_namespace]
+        target_label: namespace
+      - source_labels: [__meta_kubernetes_pod_name]
+        target_label: instance
