@@ -18,7 +18,7 @@ wait_for() { # url schema table column
 }
 for tenant in avto tech; do
   wait_for "$CATALOG" "tenant_$tenant" items auction_id
-  wait_for "$AUCTION" "tenant_$tenant" auction_summaries outcome
+  wait_for "$AUCTION" "tenant_$tenant" auction_snapshots state
 done
 
 for file in avto-seller-id avto-moderator-id tech-seller-id tech-moderator-id; do
@@ -85,6 +85,7 @@ begin
   ends := date_trunc('milliseconds', ends);
   perform set_config('search_path', 'tenant_' || tenant, true);
   delete from auction_events where stream_id = auction;
+  delete from auction_snapshots where stream_id = auction;
   delete from open_auctions where item_id = item;
   delete from auction_bids where auction_id = auction;
   delete from auction_bidders where auction_id = auction;

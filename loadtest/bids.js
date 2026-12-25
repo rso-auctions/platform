@@ -54,7 +54,9 @@ export default function () {
       responseCallback: http.expectedStatuses(200, 409),
     },
   );
-  thirds[third].add(answer.timings.duration);
+  if (answer.status === 200 || answer.status === 409) {
+    thirds[third].add(answer.timings.duration); // only answers; a refused connection says nothing about bidding
+  }
   check(answer, { 'answered with 200 or 409': (r) => r.status === 200 || r.status === 409 });
   if (answer.status === 200) {
     accepted.add(1);

@@ -281,7 +281,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "Del ponudbe, ki raste z dolžino toka dogodkov.",
+      "description": "Branje posnetka stanja in dogodkov za njim, pred odločitvijo o ponudbi.",
       "gridPos": {
         "x": 8,
         "y": 9,

@@ -43,7 +43,7 @@ sequenceDiagram
     S-->>K: vodiš, cena 1800 €
 ```
 
-1. Storitev prebere dogodke dražbe in iz njih zgradi objekt
+1. Storitev prebere dogodke dražbe (pri dolgih od zadnjega [posnetka stanja](#dolge-dražbe) naprej) in iz njih zgradi objekt
    [`Auction`](https://github.com/rso-auctions/auction-service/blob/dev/src/main/java/si/fri/rso/auctions/auction/domain/Auction.java).
    V njem so vsa pravila licitiranja, brez baze in ure.
 2. `Auction` ponudbo zavrne ali vrne dogodek `BidPlaced`.
@@ -56,7 +56,7 @@ sequenceDiagram
 
 | | Pisanje | Branje |
 | --- | --- | --- |
-| Tabele | `auction_events`, `open_auctions` | `auction_summaries`, `auction_bids`, `auction_bidders` |
+| Tabele | `auction_events`, `auction_snapshots`, `open_auctions` | `auction_summaries`, `auction_bids`, `auction_bidders` |
 | Koda | `AuctionCommandService`, `BiddingService`, `AuctionLifecycle` | `AuctionQueryService` |
 | Vprašanje | "ali se to sme zgoditi?" | "kaj pokažem?" |
 | Oblika | en tok na dražbo | ena vrstica na dražbo, na ponudbo ali na licitatorja, z indeksi za seznam |
@@ -106,9 +106,14 @@ Samodejni testi v auction-service:
 - `ProjectionRebuildTest`: bralni modeli so pobrisani in pokvarjeni, po obnovi API vrne točno isto kot prej; dnevnik,
   ki ga ni mogoče prebrati, bralnih modelov ne spremeni; obnova je dovoljena samo skrbniku tega najemnika.
 
+## Dolge dražbe
+
+Da ponudba pri priljubljeni dražbi ne bere tisočev dogodkov, storitev po vsakih 50 dogodkih shrani posnetek stanja
+(`auction_snapshots`) in naslednjič začne pri njem. Posnetek je samo bližnjica: brez njega se stanje izračuna iz vseh
+dogodkov in je enako. Kako smo to potrebo odkrili in koliko je pomagalo, je v poglavju [20](20-metrike.md).
+
 ## Omejitve
 
-- Pred vsako ponudbo se preberejo vsi dogodki dražbe. Pri zelo dolgih dražbah bi pomagali posnetki stanja (snapshots).
 - Med obnovo ponudbe tega najemnika čakajo, začetki in konci dražb pa lahko zamudijo tudi pri drugih. Pri nekaj tisoč
   dogodkih je to kratek trenutek. Za zelo velik dnevnik bi bralne modele gradili v novih tabelah in jih na koncu
   zamenjali.
