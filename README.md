@@ -471,12 +471,11 @@ docker compose -f compose/compose.yaml --profile demo up demo-users demo-items
 [`demo/users.sh`](compose/demo/users.sh) creates a seller, a moderator and a bidder in each tenant
 (`avto-prodajalec`, `avto-moderator`, `avto-kupec`, and the same with `tech-`), all with the password set in that
 script. [`demo/items.sh`](compose/demo/items.sh) then writes items in every state into the catalog (a draft, one under
-review, a rejected one, approved ones, ones in an auction, a sold one) and auctions into auction-service's read model,
-one of them ending within the hour. Both use fixed ids and can run again: nothing is duplicated, a stopped run is
-completed, and a new run moves the auctions' end times forward, so the countdowns start over. The auctions go
-straight into the read model because auction-service does not create or end them yet: an auction past its end stays
-"running" (the page shows "Zaključuje se") until the script runs again. `down -v` removes the data with everything
-else.
+review, a rejected one, approved ones, ones in an auction, a sold one) and auctions into auction-service as it would
+have stored them itself, events and read models: running ones with bids (one ends within the hour), one that starts in
+two days and one that was sold. You can bid on them, and they end on their own. Both scripts use fixed ids and can run
+again: nothing is duplicated, a stopped run is completed, and the demo auctions go back to their first state with new
+end times (bids placed on them meanwhile are gone). `down -v` removes the data with everything else.
 
 **Daily use:** `docker compose -f compose/compose.yaml logs -f catalog-service`; after a change in a service, build it
 again and run `docker compose -f compose/compose.yaml up -d --build catalog-service`. After editing `envoy.yaml`, recreate

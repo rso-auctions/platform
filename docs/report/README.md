@@ -6,7 +6,13 @@ preveri.
 
 | Zahteva | Poglavje | Stanje |
 | --- | --- | --- |
+| 1 Repozitorij | [01-repozitorij.md](01-repozitorij.md) | narejeno |
+| 3 Baza na storitev | [03-baza-na-storitev.md](03-baza-na-storitev.md) | narejeno |
+| 5 Dokumentacija API | [05-api-dokumentacija.md](05-api-dokumentacija.md) | narejeno |
+| 6 CI/CD | [06-ci-cd.md](06-ci-cd.md) | narejeno |
+| 7 Helm | [07-helm.md](07-helm.md) | narejeno |
 | 10 Več najemnikov | [10-vec-najemnikov.md](10-vec-najemnikov.md) | narejeno (NetworkPolicy na AKS po vklopu pogona) |
+| 11 Preverjanje zdravja | [11-preverjanje-zdravja.md](11-preverjanje-zdravja.md) | narejeno |
 | 13 Odpornost na napake | [13-odpornost.md](13-odpornost.md) | narejeno |
 | 14 Upravljanje konfiguracije | [14-konfiguracija.md](14-konfiguracija.md) | narejeno |
 | 17 GraphQL in gRPC | [17-graphql-grpc.md](17-graphql-grpc.md) | narejeno |
