@@ -152,6 +152,9 @@ static_resources:
                           route: { cluster: auction-service }
                         - match: { path_separated_prefix: /auction/q }
                           direct_response: { status: 404 }
+                        # Server-Sent Events: the answer never ends, so Envoy's usual 15 s limit must not apply.
+                        - match: { path_separated_prefix: /auction/api/v1/live }
+                          route: { cluster: auction-service, timeout: 0s }
                         - match: { path_separated_prefix: /auction }
                           route: { cluster: auction-service }
                         - match: { prefix: / }

@@ -89,7 +89,7 @@ Lokalno (Compose z demo podatki). Prijava kot `avto-admin`, žeton v `$TOKEN`:
 ```shell
 docker compose -f compose/compose.yaml exec auction-db psql -U auction \
   -c "delete from tenant_avto.auction_summaries" -c "delete from tenant_avto.auction_bids"
-curl http://avto.auctions.localhost:8000/auction/api/v1/auctions        # []
+curl http://avto.auctions.localhost:8000/auction/api/v1/auctions        # "totalCount":0
 curl -X POST -H "Authorization: Bearer $TOKEN" \
   http://avto.auctions.localhost:8000/auction/api/v1/admin/projections/rebuild
 curl http://avto.auctions.localhost:8000/auction/api/v1/auctions        # spet vse, iste cene

@@ -22,6 +22,12 @@ toku (stream) `AUCTIONS` s subjecti `auction.<najemnik>.<tip>`, na primer `aucti
 | `BidPlaced` | sprejeta ponudba | nič (ga ne prejme) |
 | `AuctionEnded` | dražbi poteče čas | izid `SOLD`: predmet → `SOLD`; `NO_BIDS` ali `RESERVE_NOT_MET`: nazaj → `APPROVED`, zato ga prodajalec lahko razpiše znova |
 
+Isti tok dogodkov uporablja še auction-service sam, za **ceno v živo**. Ponudbo lahko sprejme katera koli replika, kupec
+pa ima odprto povezavo (Server-Sent Events) do druge. Vsaka replika ima zato svojo navadno naročnino na NATS. Dogodek ji
+pove, katera dražba se je spremenila, ona pa svojim gledalcem pošlje novo javno stanje. Tak naročnik lahko dogodek
+zamudi, zato opazovane dražbe vsakih 10 s prebere tudi iz baze. Lokalno je nova cena pri gledalcu približno sekundo po
+ponudbi.
+
 ## Objava: transakcijski outbox
 
 auction-service vsak dogodek najprej zapiše v svoj dnevnik dogodkov (`auction_events`, event sourcing) v isti

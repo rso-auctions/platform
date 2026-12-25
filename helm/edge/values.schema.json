@@ -54,6 +54,10 @@
             ],
             "additionalProperties": false,
             "properties": {
+              "streamingPaths": {
+                "type": "array",
+                "items": { "type": "string", "pattern": "^/[a-z0-9/-]+$" }
+              },
               "pathPrefix": {
                 "type": "string",
                 "pattern": "^/[a-z0-9-]+$"

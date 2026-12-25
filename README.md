@@ -387,8 +387,11 @@ allowance for the web app, for catalog-service and for auction-service of every 
 The client IP is the real one on AKS (the load balancer keeps it, `externalTrafficPolicy: Local`); only IPv4
 addresses are counted per client, as the cluster has no IPv6.
 
-**Not yet** (later steps): longer timeouts for the live prices (SSE), routes for a premium
-tenant's namespace, and limiting which pods may reach the services directly (NetworkPolicies; see NATS above for the
+**Live prices** (Server-Sent Events) come under `/auction/api/v1/live`. Such an answer never ends, so that path has a
+route rule of its own without a request timeout (`backends.services.auction.streamingPaths` in the chart); everything
+else keeps Envoy's 15 s.
+
+**Not yet** (later steps): routes for a premium tenant's namespace, and limiting which pods may reach the services directly (NetworkPolicies; see NATS above for the
 missing policy engine on AKS).
 
 **Trying it on kind** (after deploying everything below and the two services):

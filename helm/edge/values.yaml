@@ -25,6 +25,9 @@ backends:
       pathPrefix: /auction
       service: auction-service
       port: 8080
+      # Paths whose answers never end (Server-Sent Events): no request timeout.
+      streamingPaths:
+        - /auction/api/v1/live
   # Quarkus' own endpoints (<pathPrefix>/q/<name>) that stay public; the rest (health, ...) gets 404 on the gateway.
   # The probes reach health directly on the pods.
   publicQuarkusEndpoints:

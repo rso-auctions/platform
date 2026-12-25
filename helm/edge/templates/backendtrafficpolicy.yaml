@@ -1,7 +1,8 @@
 {{- /*
   Rate limits, counted by the Envoy pod itself (local: no Redis; with more proxy replicas every pod counts on its
   own), and for every route rule apart: on a tenant host the web app, catalog-service and auction-service each
-  have their own allowance (Envoy Gateway keeps the counters per rule; one shared bucket needs the global limit). Over the limit the gateway answers 429 with X-RateLimit-* headers. Every
+  have their own allowance, and so do a service's streamingPaths (Envoy Gateway keeps the counters per rule; one
+  shared bucket needs the global limit). Over the limit the gateway answers 429 with X-RateLimit-* headers. Every
   request counts once per rule it matches; the strictest matching rule decides.
     - per client IP: every request on every host (web app, API, Keycloak);
     - per client IP: sign-in and token requests to Keycloak (POST), against password guessing;
