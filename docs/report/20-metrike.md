@@ -96,7 +96,7 @@ okolje obakrat isto.
 Lokalno, ko teče Docker Compose z demo uporabniki:
 
 ```shell
-cd compose && docker compose --profile monitoring up -d prometheus grafana && cd ..
+cd compose && docker compose --profile monitoring up -d && cd ..
 loadtest/run.sh
 ```
 

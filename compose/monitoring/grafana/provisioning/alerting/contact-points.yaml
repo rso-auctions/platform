@@ -1,0 +1,10 @@
+# Mail to Mailpit, a mailbox on this machine that delivers nothing: http://localhost:8025
+apiVersion: 1
+contactPoints:
+  - orgId: 1
+    name: opozorila
+    receivers:
+      - uid: opozorila-mail
+        type: email
+        settings:
+          addresses: opozorila@rso-auctions.test

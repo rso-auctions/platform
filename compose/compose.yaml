@@ -221,8 +221,9 @@ services:
       auction-service:
         condition: service_started
 
-  # Metrics, only with --profile monitoring (see README): Prometheus on http://localhost:9090, Grafana with the
-  # dashboards of ../monitoring on http://localhost:3000 (no sign-in; this machine only).
+  # Metrics and logs, only with --profile monitoring (see README): Prometheus on http://localhost:9090, Grafana with
+  # the dashboards and alerts of ../monitoring on http://localhost:3000 (no sign-in; this machine only), its alert
+  # mails in Mailpit on http://localhost:8025.
   prometheus:
     image: docker.io/prom/prometheus:v3.17.0
     profiles: [monitoring]
@@ -241,11 +242,43 @@ services:
       GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
       GF_ANALYTICS_REPORTING_ENABLED: "false"
       GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_SMTP_ENABLED: "true"
+      GF_SMTP_HOST: mailpit:1025
+      GF_SMTP_FROM_ADDRESS: grafana@rso-auctions.test
     volumes:
-      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
+      - ./monitoring/grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./monitoring/grafana/provisioning/alerting/contact-points.yaml:/etc/grafana/provisioning/alerting/contact-points.yaml:ro
+      - ../monitoring/alerting/rules.yaml:/etc/grafana/provisioning/alerting/rules.yaml:ro
+      - ../monitoring/alerting/policy.yaml:/etc/grafana/provisioning/alerting/policy.yaml:ro
       - ../monitoring/dashboards:/dashboards:ro
     ports:
       - 127.0.0.1:3000:3000
+
+  loki:
+    image: docker.io/grafana/loki:3.7.11
+    profiles: [monitoring]
+    command: [-config.file=/etc/loki/config.yaml]
+    volumes:
+      - ./monitoring/loki.yaml:/etc/loki/config.yaml:ro
+      - loki:/loki
+
+  # Reads the containers' logs from Docker. The socket gives full control over Docker, so this is for one's own
+  # machine only; in the cluster Alloy asks the Kubernetes API and may do nothing but read logs.
+  alloy:
+    image: docker.io/grafana/alloy:v1.23.0
+    profiles: [monitoring]
+    command: [run, --disable-reporting, --storage.path=/var/lib/alloy, /etc/alloy/config.alloy]
+    volumes:
+      - ./monitoring/config.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - alloy:/var/lib/alloy
+
+  mailpit:
+    image: docker.io/axllent/mailpit:v1.35.1
+    profiles: [monitoring]
+    ports:
+      - 127.0.0.1:8025:8025
 
 volumes:
   catalog-db:
@@ -255,3 +288,5 @@ volumes:
   keycloak-realm:
   demo-seed:
   prometheus:
+  loki:
+  alloy:

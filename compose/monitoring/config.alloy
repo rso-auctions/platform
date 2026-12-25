@@ -1,0 +1,63 @@
+// Alloy for Docker Compose: reads the logs of this project's containers and sends them to Loki. The stages are the
+// same as in values/alloy.yaml (cluster); change both.
+discovery.docker "compose" {
+  host             = "unix:///var/run/docker.sock"
+  refresh_interval = "10s"
+  filter {
+    name   = "label"
+    values = ["com.docker.compose.project=rso-auctions"]
+  }
+}
+
+discovery.relabel "compose" {
+  targets = discovery.docker.compose.targets
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label  = "service"
+  }
+  // Monitoring does not watch itself: an alert must not come from the log line about an alert.
+  rule {
+    source_labels = ["service"]
+    regex         = "prometheus|grafana|loki|alloy|mailpit"
+    action        = "drop"
+  }
+}
+
+loki.source.docker "compose" {
+  host       = "unix:///var/run/docker.sock"
+  targets    = discovery.relabel.compose.output
+  forward_to = [loki.process.services.receiver]
+}
+
+loki.process "services" {
+  forward_to = [loki.write.loki.receiver]
+
+  // Our services write JSON. Level and tenant become labels, because there are only a few of each; the request id has
+  // a new value every time and stays in the line, where LogQL finds it with | json.
+  stage.match {
+    selector = "{service=~\"auction-service|catalog-service\"}"
+    stage.json {
+      expressions = {level = "level", tenant = "mdc.tenant"}
+    }
+    // Libraries that log through java.util.logging name the levels differently.
+    stage.replace {
+      source     = "level"
+      expression = "^(WARNING)$"
+      replace    = "WARN"
+    }
+    stage.replace {
+      source     = "level"
+      expression = "^(SEVERE|FATAL)$"
+      replace    = "ERROR"
+    }
+    stage.labels {
+      values = {level = "", tenant = ""}
+    }
+  }
+}
+
+loki.write "loki" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}

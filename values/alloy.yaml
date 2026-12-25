@@ -1,0 +1,112 @@
+# Alloy reads the logs of our pods and sends them to Loki, from the official chart grafana/alloy (version pinned in the
+# README). It asks the Kubernetes API for them instead of reading files on every node, so one small pod is enough and
+# it needs no access to the nodes.
+controller:
+  type: deployment
+  replicas: 1
+
+configReloader:
+  enabled: true
+  resources:
+    requests:
+      cpu: 5m
+      memory: 16Mi
+    limits:
+      memory: 64Mi
+
+crds:
+  create: false
+
+# Only what reading logs needs; the chart's defaults include Secrets.
+rbac:
+  rules:
+    - apiGroups: [""]
+      resources: [pods, pods/log]
+      verbs: [get, list, watch]
+  clusterRules: # the chart needs at least one; this is only the API server's own metrics page
+    - nonResourceURLs: [/metrics]
+      verbs: [get]
+
+alloy:
+  enableReporting: false
+  resources:
+    requests:
+      cpu: 25m
+      memory: 128Mi
+    limits:
+      memory: 256Mi
+  configMap:
+    content: |
+      discovery.kubernetes "pods" {
+        role = "pod"
+        namespaces {
+          names = ["rso", "tenant-premium", "envoy-gateway-system"]
+        }
+      }
+
+      discovery.relabel "pods" {
+        targets = discovery.kubernetes.pods.targets
+        // The release name says which part it is: auction-service, catalog-db, keycloak, nats.
+        rule {
+          source_labels = ["__meta_kubernetes_pod_label_app_kubernetes_io_instance"]
+          target_label  = "service"
+        }
+        // The proxies that Envoy Gateway creates have no release.
+        rule {
+          source_labels = ["__meta_kubernetes_pod_label_app_kubernetes_io_name", "__meta_kubernetes_pod_label_app_kubernetes_io_component"]
+          regex         = "envoy;proxy"
+          target_label  = "service"
+          replacement   = "envoy"
+        }
+        rule {
+          source_labels = ["__meta_kubernetes_namespace"]
+          target_label  = "namespace"
+        }
+        rule {
+          source_labels = ["__meta_kubernetes_pod_name"]
+          target_label  = "pod"
+        }
+        rule {
+          source_labels = ["__meta_kubernetes_pod_container_name"]
+          target_label  = "container"
+        }
+      }
+
+      loki.source.kubernetes "pods" {
+        targets    = discovery.relabel.pods.output
+        forward_to = [loki.process.services.receiver]
+      }
+
+      // The same stages as in compose/monitoring/config.alloy; change both.
+      loki.process "services" {
+        forward_to = [loki.write.loki.receiver]
+
+        // Our services write JSON. Level and tenant become labels, because there are only a few of each; the request
+        // id has a new value every time and stays in the line, where LogQL finds it with | json.
+        stage.match {
+          selector = "{service=~\"auction-service|catalog-service\"}"
+          stage.json {
+            expressions = {level = "level", tenant = "mdc.tenant"}
+          }
+          // Libraries that log through java.util.logging name the levels differently.
+          stage.replace {
+            source     = "level"
+            expression = "^(WARNING)$"
+            replace    = "WARN"
+          }
+          stage.replace {
+            source     = "level"
+            expression = "^(SEVERE|FATAL)$"
+            replace    = "ERROR"
+          }
+          stage.labels {
+            values = {level = "", tenant = ""}
+          }
+        }
+      }
+
+      loki.write "loki" {
+        endpoint {
+          url = "http://loki.monitoring.svc.cluster.local:3100/loki/api/v1/push"
+        }
+      }

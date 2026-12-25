@@ -9,9 +9,9 @@ persistence:
 resources:
   requests:
     cpu: 50m
-    memory: 128Mi
+    memory: 320Mi
   limits:
-    memory: 384Mi
+    memory: 768Mi # with 384Mi it kept re-reading its own binary from disk: 9 cores busy and never ready
 
 rbac:
   create: false # no sidecar looks for ConfigMaps in the cluster
@@ -26,6 +26,8 @@ grafana.ini:
     reporting_enabled: false
     check_for_updates: false
     check_for_plugin_updates: false
+  plugins:
+    preinstall_disabled: true # apps from grafana.com that nothing here uses
 
 datasources:
   datasources.yaml:
@@ -38,6 +40,41 @@ datasources:
         isDefault: true
         jsonData:
           timeInterval: 15s
+      - name: Loki
+        uid: loki
+        type: loki
+        url: http://loki.monitoring.svc.cluster.local:3100
+
+# Alerts on the logs: the rules and the policy come from monitoring/alerting (ConfigMap grafana-alerting, made with
+# kubectl because the chart would take the rules' own {{ }} for its templates). They go to a Discord channel; its
+# webhook URL is a secret, since whoever has it can write there (Secret grafana-alerting, see the README).
+extraConfigmapMounts:
+  - name: alert-rules
+    configMap: grafana-alerting
+    mountPath: /etc/grafana/provisioning/alerting/rules.yaml
+    subPath: rules.yaml
+    readOnly: true
+  - name: alert-policy
+    configMap: grafana-alerting
+    mountPath: /etc/grafana/provisioning/alerting/policy.yaml
+    subPath: policy.yaml
+    readOnly: true
+envValueFrom:
+  ALERT_WEBHOOK_URL:
+    secretKeyRef:
+      name: grafana-alerting
+      key: webhook-url
+alerting:
+  contactpoints.yaml:
+    apiVersion: 1
+    contactPoints:
+      - orgId: 1
+        name: opozorila
+        receivers:
+          - uid: opozorila-discord
+            type: discord
+            settings:
+              url: $ALERT_WEBHOOK_URL
 
 dashboardProviders:
   dashboardproviders.yaml:

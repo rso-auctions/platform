@@ -10,6 +10,7 @@ system also runs on one machine with Docker Compose ([`compose/`](compose), see 
 | NATS 2.15 with JetStream | official chart `nats/nats` 2.15.3 | `nats` ([`values/nats.yaml`](values/nats.yaml)) |
 | Envoy Gateway 1.10 (Gateway API) | official chart `oci://docker.io/envoyproxy/gateway-helm` 1.10.0, and [`helm/edge`](helm/edge) | `envoy-gateway` in namespace `envoy-gateway-system` ([`values/envoy-gateway.yaml`](values/envoy-gateway.yaml)); `edge` ([`values/edge.yaml`](values/edge.yaml) with [`edge-kind.yaml`](values/edge-kind.yaml) or [`edge-aks.yaml`](values/edge-aks.yaml)) |
 | Prometheus 3.17, Grafana 13.4 | official charts `prometheus-community/prometheus` 31.3.1, `grafana-community/grafana` 15.5.4 | `prometheus`, `grafana` in namespace `monitoring` ([`values/prometheus.yaml`](values/prometheus.yaml), [`values/grafana.yaml`](values/grafana.yaml)) |
+| Loki 3.7, Alloy 1.23 | official charts `grafana-community/loki` 22.6.1, `grafana/alloy` 1.17.0 | `loki`, `alloy` in namespace `monitoring` ([`values/loki.yaml`](values/loki.yaml), [`values/alloy.yaml`](values/alloy.yaml)) |
 | Keycloak 26.8 | [`helm/keycloak`](helm/keycloak) | `keycloak` ([`values/keycloak.yaml`](values/keycloak.yaml), on kind with [`keycloak-kind.yaml`](values/keycloak-kind.yaml)) with its database `keycloak-db` ([`values/keycloak-db.yaml`](values/keycloak-db.yaml), `postgres` chart) |
 
 Every service has its own database (database per service): one release of the `postgres` chart per service, in the
@@ -518,10 +519,11 @@ its variable *Najemnik* limits the panels with a tenant (not answer times and da
 On Compose, with the stack running:
 
 ```shell
-docker compose --profile monitoring up -d prometheus grafana   # in compose/
+docker compose --profile monitoring up -d   # in compose/
 ```
 
-Grafana is then on <http://localhost:3000> without a sign-in, Prometheus on <http://localhost:9090>.
+Grafana is then on <http://localhost:3000> without a sign-in, Prometheus on <http://localhost:9090>, and the mails of
+the [alerts](#logs-and-alerts) in Mailpit on <http://localhost:8025>.
 
 In the cluster both live in the namespace `monitoring`, from their official charts
 ([`values/prometheus.yaml`](values/prometheus.yaml), [`values/grafana.yaml`](values/grafana.yaml); commands in
@@ -536,6 +538,56 @@ kubectl get secret -n monitoring grafana -o jsonpath='{.data.admin-password}' | 
 
 Change a dashboard in the browser, export it as JSON and replace the file: changes made only in the browser are lost
 when Grafana restarts.
+
+### Logs and alerts
+
+[Alloy](https://grafana.com/docs/alloy/latest/) reads what every container writes to its console and sends it to
+[Loki](https://grafana.com/docs/loki/latest/), which Grafana searches. That covers our services, the gateway, Keycloak,
+the databases and NATS. The dashboard *Dnevniki*
+([`monitoring/dashboards/logs.json`](monitoring/dashboards/logs.json)) shows warnings and errors, and searches all logs.
+
+catalog-service and auction-service write one JSON object per line. `level` and `tenant` become labels in Loki. The
+request id does not, because it is different for every request; it stays in the line. The gateway makes the id and
+passes it on as `X-Request-Id`, and the services return it with their answers. One id therefore finds the request in the
+gateway, in auction-service and in the catalog-service it called:
+
+```logql
+{service=~".+"} |= "a1690104-3ae9-4d38-bc11-cf0536577a4a"
+```
+
+The gateway logs paths without the query string, which can hold codes of a sign-in.
+
+Grafana checks these patterns every minute ([`monitoring/alerting/rules.yaml`](monitoring/alerting/rules.yaml)):
+
+| Alert | Pattern in the logs |
+| --- | --- |
+| Storitvi je zmanjkalo pomnilnika | `java.lang.OutOfMemoryError` |
+| Dogodek je zavržen | catalog-service could not read an event and dropped it |
+| Katalog se ne odziva | auction-service's circuit breaker to the catalog is open |
+| Dogodki ne pridejo v NATS | auction-service has not been able to publish for at least 2 minutes |
+| Veliko napak v dnevniku | more than 10 lines of level `ERROR` from one service in 5 minutes |
+| Veliko neuspelih prijav | more than 20 failed sign-ins at Keycloak in 5 minutes |
+
+The rules look for the text of log lines: whoever changes such a line in a service changes the rule, too.
+
+Everything goes to the contact point `opozorila`. On Compose that is Mailpit, a mailbox that delivers nothing. In the
+cluster it is a Discord channel, whose webhook URL is in the Secret `grafana-alerting`. The Secret and the ConfigMap
+with the rules must exist before Grafana is installed (`<context>` is `kind-rso` or `rso-cluster`):
+
+```shell
+kubectl create namespace monitoring --context <context>   # unless it exists
+read -rs WEBHOOK_URL   # paste it; so it is not kept in the shell's history
+kubectl create secret generic grafana-alerting --from-literal=webhook-url="$WEBHOOK_URL" --context <context> -n monitoring
+kubectl create configmap grafana-alerting --from-file=monitoring/alerting --dry-run=client -o yaml \
+  | kubectl apply --context <context> -n monitoring -f -
+```
+
+After a change of the rules, repeat the last command and restart Grafana
+(`kubectl rollout restart deployment/grafana --context <context> -n monitoring`).
+
+In the cluster Alloy asks the Kubernetes API for the logs, so it needs no access to the nodes, and it may read only
+pods and their logs. It follows the namespaces `rso`, `tenant-premium` and `envoy-gateway-system`. Loki is one process
+with a 4 GiB disk and keeps 7 days (48 hours on Compose).
 
 ### Load test
 
@@ -597,6 +649,7 @@ repositories (once):
 helm repo add nats https://nats-io.github.io/k8s/helm/charts/
 helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
 helm repo add grafana-community https://grafana-community.github.io/helm-charts
+helm repo add grafana https://grafana.github.io/helm-charts
 helm repo update
 ```
 
@@ -620,8 +673,12 @@ done
 helm upgrade --install edge helm/edge -f values/edge.yaml -f values/edge-kind.yaml --kube-context kind-rso -n rso --wait
 helm upgrade --install prometheus prometheus-community/prometheus --version 31.3.1 -f values/prometheus.yaml \
   --kube-context kind-rso -n monitoring --create-namespace --wait
+helm upgrade --install loki grafana-community/loki --version 22.6.1 -f values/loki.yaml --kube-context kind-rso -n monitoring --wait
+helm upgrade --install alloy grafana/alloy --version 1.17.0 -f values/alloy.yaml --kube-context kind-rso -n monitoring --wait
+# Grafana needs the Secret and the ConfigMap grafana-alerting first: see "Logs and alerts"
 helm upgrade --install grafana grafana-community/grafana --version 15.5.4 -f values/grafana.yaml \
-  --set-file dashboards.rso.auctions.json=monitoring/dashboards/auctions.json --kube-context kind-rso -n monitoring --wait
+  --set-file dashboards.rso.auctions.json=monitoring/dashboards/auctions.json \
+  --set-file dashboards.rso.logs.json=monitoring/dashboards/logs.json --kube-context kind-rso -n monitoring --wait
 ```
 
 AKS (`rso-cluster`; fetch the credentials once with `az aks get-credentials -g rso-rg -n rso-cluster`):
@@ -644,8 +701,12 @@ done
 helm upgrade --install edge helm/edge -f values/edge.yaml -f values/edge-aks.yaml --kube-context rso-cluster -n rso --wait
 helm upgrade --install prometheus prometheus-community/prometheus --version 31.3.1 -f values/prometheus.yaml \
   --kube-context rso-cluster -n monitoring --create-namespace --wait
+helm upgrade --install loki grafana-community/loki --version 22.6.1 -f values/loki.yaml --kube-context rso-cluster -n monitoring --wait
+helm upgrade --install alloy grafana/alloy --version 1.17.0 -f values/alloy.yaml --kube-context rso-cluster -n monitoring --wait
+# Grafana needs the Secret and the ConfigMap grafana-alerting first: see "Logs and alerts"
 helm upgrade --install grafana grafana-community/grafana --version 15.5.4 -f values/grafana.yaml \
-  --set-file dashboards.rso.auctions.json=monitoring/dashboards/auctions.json --kube-context rso-cluster -n monitoring --wait
+  --set-file dashboards.rso.auctions.json=monitoring/dashboards/auctions.json \
+  --set-file dashboards.rso.logs.json=monitoring/dashboards/logs.json --kube-context rso-cluster -n monitoring --wait
 ```
 
 To move to a newer NATS version, change `--version` in both commands and the version in this README together, after

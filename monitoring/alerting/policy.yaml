@@ -1,0 +1,10 @@
+# Every alert goes to the contact point "opozorila", which each environment defines itself: a local mailbox on Compose,
+# a webhook in the cluster (values/grafana.yaml).
+apiVersion: 1
+policies:
+  - orgId: 1
+    receiver: opozorila
+    group_by: [alertname, service, namespace]
+    group_wait: 10s
+    group_interval: 5m
+    repeat_interval: 4h

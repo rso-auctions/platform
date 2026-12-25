@@ -1,0 +1,58 @@
+# Loki for the logs of everything in the cluster, from the official chart grafana-community/loki (version pinned in the
+# README). One process with a disk: the modes with object storage and several components are for far more logs.
+deploymentMode: Monolithic
+
+loki:
+  auth_enabled: false # one reader (Grafana) and one writer (Alloy), both inside the namespace
+  commonConfig:
+    replication_factor: 1
+  storage:
+    type: filesystem
+  schemaConfig:
+    configs:
+      - from: "2026-01-01"
+        store: tsdb
+        object_store: filesystem
+        schema: v13
+        index:
+          prefix: index_
+          period: 24h
+  limits_config:
+    retention_period: 168h # 7 days, as the metrics
+  compactor:
+    retention_enabled: true
+    delete_request_store: filesystem
+  analytics:
+    reporting_enabled: false
+
+singleBinary:
+  replicas: 1
+  sidecar: false # it would look for alert rules in ConfigMaps; ours are in Grafana
+  persistence:
+    size: 4Gi # Standard SSD's smallest billing tier (E1)
+  resources:
+    requests:
+      cpu: 50m
+      memory: 256Mi
+    limits:
+      memory: 512Mi
+
+# Parts for larger installations, and self-tests.
+read:
+  replicas: 0
+write:
+  replicas: 0
+backend:
+  replicas: 0
+gateway:
+  enabled: false
+chunksCache:
+  enabled: false
+resultsCache:
+  enabled: false
+lokiCanary:
+  enabled: false
+test:
+  enabled: false
+rbac:
+  sccEnabled: false

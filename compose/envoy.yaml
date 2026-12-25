@@ -19,6 +19,23 @@ static_resources:
               typed_config:
                 "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
                 stat_prefix: http
+                # One JSON line per request. Without the query string, which can hold codes of a sign-in; the request
+                # id is the one the services write into their log lines.
+                access_log:
+                  - name: envoy.access_loggers.stdout
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.access_loggers.stream.v3.StdoutAccessLog
+                      log_format:
+                        json_format:
+                          start_time: "%START_TIME%"
+                          method: "%REQ(:METHOD)%"
+                          authority: "%REQ(:AUTHORITY)%"
+                          path: "%PATH(NQ)%"
+                          response_code: "%RESPONSE_CODE%"
+                          response_flags: "%RESPONSE_FLAGS%"
+                          duration_ms: "%DURATION%"
+                          upstream_cluster: "%UPSTREAM_CLUSTER%"
+                          request_id: "%REQ(X-REQUEST-ID)%"
                 # As Envoy Gateway: the client address is the peer's, added to X-Forwarded-For by Envoy, and paths
                 # are normalized before matching (no "..", "//" or encoded "/" around the rules).
                 use_remote_address: true

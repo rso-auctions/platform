@@ -1,0 +1,185 @@
+# Alerts on patterns in the logs, evaluated by Grafana every minute against Loki. The same file is used on Compose
+# (mounted) and in the cluster (ConfigMap grafana-alerting). The premium tenant's services have the same names, so
+# the label namespace tells them apart; Compose has no such label.
+apiVersion: 1
+groups:
+  - orgId: 1
+    name: dnevniki
+    folder: RSO Auctions
+    interval: 1m
+    rules:
+      - uid: rso-out-of-memory
+        title: "Storitvi je zmanjkalo pomnilnika"
+        condition: over
+        for: 0s
+        # No such line in the log is the normal state.
+        noDataState: OK
+        execErrState: Error
+        labels:
+          resnost: "kritično"
+        annotations:
+          summary: "{{ .Labels.service }}{{ with .Labels.namespace }} ({{ . }}){{ end }}: zmanjkalo je pomnilnika"
+          description: "JVM se je ustavila, Kubernetes jo zažene znova. Poglej porabo pomnilnika na plošči RSO Auctions pred tem trenutkom."
+        data:
+          - refId: lines
+            datasourceUid: loki
+            relativeTimeRange: {from: 300, to: 0}
+            model:
+              refId: lines
+              queryType: instant
+              expr: "sum by (service, namespace) (count_over_time({service=~\"auction-service|catalog-service\"} |= \"java.lang.OutOfMemoryError\" [5m]))"
+          - refId: over
+            datasourceUid: __expr__
+            relativeTimeRange: {from: 0, to: 0}
+            model:
+              refId: over
+              type: threshold
+              expression: lines
+              conditions:
+                - evaluator: {type: gt, params: [0]}
+      - uid: rso-event-dropped
+        title: "Dogodek je zavržen"
+        condition: over
+        for: 0s
+        # No such line in the log is the normal state.
+        noDataState: OK
+        execErrState: Error
+        labels:
+          resnost: "kritično"
+        annotations:
+          summary: "Katalog je zavrgel dogodek o dražbi{{ with .Labels.namespace }} ({{ . }}){{ end }}"
+          description: "Dogodka ni mogoče prebrati, zato ne bo poslan znova. Predmet v katalogu ima morda napačno stanje; vrstica v dnevniku pove, kateri dogodek v NATS-u je bil (sequence)."
+        data:
+          - refId: lines
+            datasourceUid: loki
+            relativeTimeRange: {from: 300, to: 0}
+            model:
+              refId: lines
+              queryType: instant
+              expr: "sum by (service, namespace, tenant) (count_over_time({service=\"catalog-service\", level=\"ERROR\"} |= \"cannot be handled and is dropped\" [5m]))"
+          - refId: over
+            datasourceUid: __expr__
+            relativeTimeRange: {from: 0, to: 0}
+            model:
+              refId: over
+              type: threshold
+              expression: lines
+              conditions:
+                - evaluator: {type: gt, params: [0]}
+      - uid: rso-circuit-breaker-open
+        title: "Katalog se ne odziva"
+        condition: over
+        for: 0s
+        # No such line in the log is the normal state.
+        noDataState: OK
+        execErrState: Error
+        labels:
+          resnost: "opozorilo"
+        annotations:
+          summary: "auction-service ne kliče več kataloga{{ with .Labels.namespace }} ({{ . }}){{ end }}"
+          description: "Klici kataloga so odpovedovali, zato je varovalka (circuit breaker) odprta in novih dražb ni mogoče razpisati. Licitiranje dela naprej. Poglej dnevnik in pode kataloga."
+        data:
+          - refId: lines
+            datasourceUid: loki
+            relativeTimeRange: {from: 300, to: 0}
+            model:
+              refId: lines
+              queryType: instant
+              expr: "sum by (service, namespace) (count_over_time({service=\"auction-service\"} |= \"circuit breaker open\" [5m]))"
+          - refId: over
+            datasourceUid: __expr__
+            relativeTimeRange: {from: 0, to: 0}
+            model:
+              refId: over
+              type: threshold
+              expression: lines
+              conditions:
+                - evaluator: {type: gt, params: [0]}
+      - uid: rso-events-not-published
+        title: "Dogodki ne pridejo v NATS"
+        condition: over
+        # The relay writes this line only once an outage has lasted 2 minutes, then every minute.
+        for: 0s
+        # No such line in the log is the normal state.
+        noDataState: OK
+        execErrState: Error
+        labels:
+          resnost: "opozorilo"
+        annotations:
+          summary: "auction-service ne more objavljati dogodkov{{ with .Labels.namespace }} ({{ . }}){{ end }}"
+          description: "Dogodki čakajo v bazi in se ne izgubijo, katalog pa zaostaja. Poglej, ali NATS teče."
+        data:
+          - refId: lines
+            datasourceUid: loki
+            relativeTimeRange: {from: 120, to: 0}
+            model:
+              refId: lines
+              queryType: instant
+              expr: "sum by (service, namespace) (count_over_time({service=\"auction-service\"} |= \"have waited for NATS\" [2m]))"
+          - refId: over
+            datasourceUid: __expr__
+            relativeTimeRange: {from: 0, to: 0}
+            model:
+              refId: over
+              type: threshold
+              expression: lines
+              conditions:
+                - evaluator: {type: gt, params: [0]}
+      - uid: rso-error-burst
+        title: "Veliko napak v dnevniku"
+        condition: over
+        for: 0s
+        # No such line in the log is the normal state.
+        noDataState: OK
+        execErrState: Error
+        labels:
+          resnost: "opozorilo"
+        annotations:
+          summary: "{{ .Labels.service }}{{ with .Labels.namespace }} ({{ . }}){{ end }}: več kot 10 napak v 5 minutah"
+          description: "Kaj se ponavlja, pokaže plošča Dnevniki."
+        data:
+          - refId: lines
+            datasourceUid: loki
+            relativeTimeRange: {from: 300, to: 0}
+            model:
+              refId: lines
+              queryType: instant
+              expr: "sum by (service, namespace) (count_over_time({level=\"ERROR\"} [5m]))"
+          - refId: over
+            datasourceUid: __expr__
+            relativeTimeRange: {from: 0, to: 0}
+            model:
+              refId: over
+              type: threshold
+              expression: lines
+              conditions:
+                - evaluator: {type: gt, params: [10]}
+      - uid: rso-failed-sign-ins
+        title: "Veliko neuspelih prijav"
+        condition: over
+        for: 0s
+        # No such line in the log is the normal state.
+        noDataState: OK
+        execErrState: Error
+        labels:
+          resnost: "opozorilo"
+        annotations:
+          summary: "Več kot 20 neuspelih prijav v 5 minutah"
+          description: "Morda kdo ugiba gesla. V dnevniku Keycloaka sta naslov IP in uporabniško ime vsakega poskusa."
+        data:
+          - refId: lines
+            datasourceUid: loki
+            relativeTimeRange: {from: 300, to: 0}
+            model:
+              refId: lines
+              queryType: instant
+              expr: "sum(count_over_time({service=\"keycloak\"} |= \"LOGIN_ERROR\" [5m]))"
+          - refId: over
+            datasourceUid: __expr__
+            relativeTimeRange: {from: 0, to: 0}
+            model:
+              refId: over
+              type: threshold
+              expression: lines
+              conditions:
+                - evaluator: {type: gt, params: [20]}
