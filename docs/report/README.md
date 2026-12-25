@@ -18,6 +18,7 @@ preveri.
 | 12 Event sourcing in CQRS | [12-event-sourcing-cqrs.md](12-event-sourcing-cqrs.md) | narejeno |
 | 13 Odpornost na napake | [13-odpornost.md](13-odpornost.md) | narejeno |
 | 14 Upravljanje konfiguracije | [14-konfiguracija.md](14-konfiguracija.md) | narejeno |
+| 15 Grafični vmesnik | [15-gui.md](15-gui.md) | narejeno (na AKS še ni trenutne različice) |
 | 17 GraphQL in gRPC | [17-graphql-grpc.md](17-graphql-grpc.md) | narejeno |
 | 18 Sporočilni sistem | [18-sporocilni-sistem.md](18-sporocilni-sistem.md) | narejeno |
 | 19 Centralizirano beleženje | [19-belezenje.md](19-belezenje.md) | narejeno (na AKS še ni nameščeno) |

@@ -9,7 +9,7 @@ lokalno, v produkcijo in še enkrat za premium najemnika, brez kopiranja YAML da
 | --- | --- | --- |
 | `catalog-service` | [catalog-service/helm](https://github.com/rso-auctions/catalog-service/tree/dev/helm/catalog-service) | Deployment, Service (HTTP in gRPC), headless Service, ConfigMap, PodDisruptionBudget |
 | `auction-service` | [auction-service/helm](https://github.com/rso-auctions/auction-service/tree/dev/helm/auction-service) | Deployment, Service, ConfigMap, ConfigMap s pravili dražb, PodDisruptionBudget |
-| `auction-web` | [auction-web/helm](https://github.com/rso-auctions/auction-web/tree/dev/helm/auction-web) | Deployment z nginx, Service, ConfigMap |
+| `auction-web` | [auction-web/helm](https://github.com/rso-auctions/auction-web/tree/dev/helm/auction-web) | Deployment z nginx, Service, ConfigMap, PodDisruptionBudget |
 | `postgres`, `keycloak`, `edge`, `tenant-namespace` | [platform/helm](../../helm) | baze, prijava, vstopna točka, imenski prostor premium najemnika |
 | NATS, Envoy Gateway, cert-manager | uradni charti z zaklenjeno verzijo | naše vrednosti so v [platform/values](../../values) |
 
