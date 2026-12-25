@@ -468,8 +468,8 @@ Add user, attribute `tenant` set to `avto` or `tech`, then Credentials), as in t
 docker compose -f compose/compose.yaml --profile demo up demo-users demo-items
 ```
 
-[`demo/users.sh`](compose/demo/users.sh) creates a seller, a moderator and a bidder in each tenant
-(`avto-prodajalec`, `avto-moderator`, `avto-kupec`, and the same with `tech-`), all with the password set in that
+[`demo/users.sh`](compose/demo/users.sh) creates a seller, a moderator, a bidder and an administrator in each
+tenant (`avto-prodajalec`, `avto-moderator`, `avto-kupec`, `avto-admin`, and the same with `tech-`), all with the password set in that
 script. [`demo/items.sh`](compose/demo/items.sh) then writes items in every state into the catalog (a draft, one under
 review, a rejected one, approved ones, ones in an auction, a sold one) and auctions into auction-service as it would
 have stored them itself, events and read models: running ones with bids (one ends within the hour), one that starts in

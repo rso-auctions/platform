@@ -13,6 +13,7 @@ preveri.
 | 7 Helm | [07-helm.md](07-helm.md) | narejeno |
 | 10 Več najemnikov | [10-vec-najemnikov.md](10-vec-najemnikov.md) | narejeno (NetworkPolicy na AKS po vklopu pogona) |
 | 11 Preverjanje zdravja | [11-preverjanje-zdravja.md](11-preverjanje-zdravja.md) | narejeno |
+| 12 Event sourcing in CQRS | [12-event-sourcing-cqrs.md](12-event-sourcing-cqrs.md) | narejeno |
 | 13 Odpornost na napake | [13-odpornost.md](13-odpornost.md) | narejeno |
 | 14 Upravljanje konfiguracije | [14-konfiguracija.md](14-konfiguracija.md) | narejeno |
 | 17 GraphQL in gRPC | [17-graphql-grpc.md](17-graphql-grpc.md) | narejeno |

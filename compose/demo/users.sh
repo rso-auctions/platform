@@ -1,6 +1,6 @@
 #!/bin/bash
-# Demo users for Docker Compose only: a seller, a moderator and a bidder in each tenant. Writes the sellers' and
-# moderators' Keycloak ids to /seed for items.sh. Safe to run again: existing users are kept, and their password and
+# Demo users for Docker Compose only: a seller, a moderator, a bidder and an administrator in each tenant.
+# Writes the sellers' and moderators' Keycloak ids to /seed for items.sh. Safe to run again: existing users are kept, and their password and
 # roles are set again, so a run that stopped half-way is repaired.
 set -euo pipefail
 
@@ -29,9 +29,11 @@ user() { # username tenant first last roles...
 user avto-prodajalec avto Petra Novak seller bidder
 user avto-moderator avto Marko Kos moderator
 user avto-kupec avto Ana Horvat bidder
+user avto-admin avto Tina Bizjak tenant-admin
 user tech-prodajalec tech Luka Zupan seller bidder
 user tech-moderator tech Nina Krajnc moderator
 user tech-kupec tech Jure Vidmar bidder
+user tech-admin tech Rok Potok tenant-admin
 
 for tenant in avto tech; do
   for role in seller:prodajalec moderator:moderator; do
