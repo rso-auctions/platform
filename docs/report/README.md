@@ -24,5 +24,6 @@ preveri.
 | 18 Sporočilni sistem | [18-sporocilni-sistem.md](18-sporocilni-sistem.md) | narejeno |
 | 19 Centralizirano beleženje | [19-belezenje.md](19-belezenje.md) | narejeno (na AKS še ni nameščeno) |
 | 20 Zbiranje metrik | [20-metrike.md](20-metrike.md) | narejeno (na AKS še ni nameščeno) |
+| 22 Terraform | [22-terraform.md](22-terraform.md) | napisano in testirano, v Azure še ni izvedeno |
 | 23 API Gateway | [23-api-gateway.md](23-api-gateway.md) | narejeno (na AKS po domeni) |
 | 24 IAM, OAuth2, OIDC | [24-iam-oidc.md](24-iam-oidc.md) | narejeno (na AKS še ni trenutne različice) |
