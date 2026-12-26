@@ -1,7 +1,7 @@
 # Keycloak with the rso-auctions realm (chart helm/keycloak). Database: release keycloak-db (values/keycloak-db.yaml).
 
-# Public URL (e.g. https://auctions.<domain>/auth), set together with HTTPS on the gateway. Until then the issuer
-# follows the request: the gateway's host (README, Envoy Gateway) or the port-forward's.
+# Public URL (e.g. https://auctions.<domain>/auth), set in values/keycloak-aks.yaml. Empty (kind): the issuer follows
+# the request, the gateway's host (README, Envoy Gateway) or the port-forward's.
 hostname: ""
 
 realm:

@@ -1,0 +1,18 @@
+# AKS: Keycloak's fixed public address and the app on every tenant host of the gateway (values/edge-aks.yaml, tenants
+# and isolatedTenants in values/edge.yaml). When the base domain changes, change it here too, and in the running realm:
+# the realm file is imported only into an empty Keycloak (README, Keycloak).
+hostname: https://auctions.9-160-150-43.sslip.io/auth
+realm:
+  web:
+    redirectUris:
+      - https://avto.auctions.9-160-150-43.sslip.io/*
+      - https://tech.auctions.9-160-150-43.sslip.io/*
+      - https://premium.auctions.9-160-150-43.sslip.io/*
+    webOrigins:
+      - https://avto.auctions.9-160-150-43.sslip.io
+      - https://tech.auctions.9-160-150-43.sslip.io
+      - https://premium.auctions.9-160-150-43.sslip.io
+    postLogoutRedirectUris:
+      - https://avto.auctions.9-160-150-43.sslip.io/
+      - https://tech.auctions.9-160-150-43.sslip.io/
+      - https://premium.auctions.9-160-150-43.sslip.io/

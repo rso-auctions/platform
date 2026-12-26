@@ -44,7 +44,8 @@ Kaj se zgodi po `git push`:
 - Demo: majhna sprememba na `main`, opazovanje treh korakov, nato
   `kubectl get deploy catalog-service -n rso -o jsonpath='{.spec.template.spec.containers[0].image}'` pokaže SHA
   commita.
-- Prva samodejna namestitev catalog-service na AKS je uspela 1. 12. 2026.
+- Cevovodi vseh treh repozitorijev so 26. 12. 2026 na AKS namestili trenutno različico, obe storitvi tudi za najemnika
+  `premium` (poglavje [8](08-oblak.md)).
 
 ## Omejitve
 

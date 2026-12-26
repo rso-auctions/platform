@@ -119,7 +119,8 @@ V približno minuti pride opozorilo *Katalog se ne odziva* v <http://localhost:8
 Grafani, <http://localhost:3000>.
 
 V gruči se Loki in Alloy namestita iz uradnih Helm chartov ([`values/loki.yaml`](../../values/loki.yaml),
-[`values/alloy.yaml`](../../values/alloy.yaml)). Namestitev je preizkušena na lokalni gruči kind z auction-service in njeno bazo.
+[`values/alloy.yaml`](../../values/alloy.yaml)). Nameščena sta tudi
+na AKS, kjer so v Lokiju dnevniki storitev, baz, NATS-a, Keycloaka in gatewaya (poglavje [8](08-oblak.md)).
 
 ## Omejitve
 

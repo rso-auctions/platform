@@ -89,7 +89,7 @@ Vmesnik z eno samo izvedbo bi dodal kodo, ne pa ločitve.
 | Nastavitve iz okolja | ista slika teče povsod, razlike so v ConfigMapih in Secretih ([14](14-konfiguracija.md)) |
 | Zdravje | Kubernetes ve, kdaj pod lahko streže in kdaj ga mora zagnati znova ([11](11-preverjanje-zdravja.md)) |
 | Odpornost | izpad sosednje storitve ustavi samo tisto, kar jo res potrebuje ([13](13-odpornost.md)) |
-| Opazljivost | dnevniki in metrike vseh podov so na enem mestu; na AKS še ni nameščeno ([19](19-belezenje.md), [20](20-metrike.md)) |
+| Opazljivost | dnevniki in metrike vseh podov so na enem mestu ([19](19-belezenje.md), [20](20-metrike.md)) |
 | Mirna ustavitev | pod pred koncem dokonča začete zahteve |
 | Avtomatska namestitev | potisk v `main` storitev zgradi, preizkusi in namesti; baze, NATS in gateway namestimo ročno s Helmom ([6](06-ci-cd.md)) |
 
@@ -107,8 +107,8 @@ Vsaka storitev je v gruči opisana z manifesti YAML, ki jih ustvari njen Helm ch
 Baze in NATS so **StatefulSet** z diskom, ki preživi zamenjavo poda.
 
 **Kje je to že teklo.** Na lokalni gruči kind so 16. 12. 2026 tekli gateway, Keycloak in premium kopiji obeh storitev z
-bazama ([10](10-vec-najemnikov.md)). Na AKS je bila 1. 12. 2026 samodejno nameščena prva različica catalog-service
-([6](06-ci-cd.md)). Trenutna različica pride tja z združitvijo `dev` v `main`.
+bazama ([10](10-vec-najemnikov.md)). Na AKS je od 26. 12. 2026 nameščena
+celotna aplikacija ([8](08-oblak.md)).
 
 ## Razvojno okolje
 

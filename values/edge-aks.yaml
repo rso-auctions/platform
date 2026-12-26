@@ -1,12 +1,15 @@
-# AKS: a public IP through an Azure load balancer. baseDomain is set once the domain exists
-# (auctions.<domain>, with a wildcard DNS record *.auctions.<domain> and one for auctions.<domain>
-# pointing at the gateway's IP); until then the install fails on purpose. The certificate comes from Let's Encrypt
-# (DNS-01 on Cloudflare; the token Secret is created by hand, README).
-baseDomain: ""
+# AKS: a public IP through an Azure load balancer. There is no domain yet, so the address is made of that IP:
+# sslip.io resolves every *.9-160-150-43.sslip.io name to 9.160.150.43. The IP stays when the cluster is stopped; it
+# changes only if the gateway's Service is deleted (then change it here and in keycloak-aks.yaml).
+#
+# With a domain: baseDomain auctions.<domain> (DNS records auctions.<domain> and *.auctions.<domain> to the IP),
+# issuer letsEncrypt (DNS-01 on Cloudflare; the token Secret is created by hand, README) and hstsMaxAge 31536000.
+baseDomain: auctions.9-160-150-43.sslip.io
 tls:
   enabled: true
-  issuer: letsEncrypt
-  hstsMaxAge: 31536000
+  issuer: selfSigned
+  # No HSTS with a certificate browsers do not trust: they would then refuse the page without a way around it.
+  hstsMaxAge: 0
 proxy:
   service:
     type: LoadBalancer

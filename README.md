@@ -206,18 +206,18 @@ A release named `keycloak` creates:
 `auction-web`). [`values/keycloak.yaml`](values/keycloak.yaml) allows the Angular dev server
 (`http://localhost:4200`); [`values/keycloak-kind.yaml`](values/keycloak-kind.yaml) adds the tenant hosts of the
 kind gateway (`http://<tenant>.auctions.127-0-0-1.sslip.io`), one entry per tenant, because Keycloak allows no
-wildcard in the host name. A new tenant needs its entries there as well as in `values/edge.yaml`. The AKS hosts
-come with the domain.
+wildcard in the host name. A new tenant needs its entries there as well as in `values/edge.yaml`.
+[`values/keycloak-aks.yaml`](values/keycloak-aks.yaml) does the same for AKS, without the dev server.
 
 **The realm file is imported only if the realm does not exist yet.** A later change of the file (or of
 `realm.web.*` in the values) restarts the pod but does not change the existing realm; change it in the admin
 console as well (Clients → `auction-web` → Valid redirect URIs, Valid post logout redirect URIs, Web origins), or,
 on a development cluster, start over (below).
 
-**Address.** Until the domain exists, `hostname` is empty: the token issuer follows the request, i.e. the public
+**Address.** On kind `hostname` is empty: the token issuer follows the request, i.e. the public
 address the gateway passes on (`X-Forwarded-Host`, `X-Forwarded-Proto`; on kind
 `https://auctions.127-0-0-1.sslip.io/auth/realms/rso-auctions`), or `http://localhost:8080/…` through a
-port-forward, which only suits development. With the domain, `hostname` becomes the public HTTPS URL ending with
+port-forward, which only suits development. On AKS `hostname` is the public HTTPS URL ending with
 `/auth` (the chart refuses anything else), so tokens always carry the same issuer. With a `hostname`, calls from
 inside the cluster (the services' OIDC discovery at `http://keycloak:8080/auth/realms/rso-auctions`) still get
 in-cluster URLs for the keys and the token endpoint.
@@ -335,8 +335,9 @@ rate limits are only in the cluster: on Compose every client comes from the same
 `/auction`; Keycloak `/auth`), so the gateway needs no rewriting and the services' OpenAPI documents keep working.
 
 **Domain.** `baseDomain` is the project's address, `auctions.<own domain>`, with two DNS records pointing at the
-gateway's public IP: `auctions.<domain>` and `*.auctions.<domain>`. Until the domain exists, `values/edge-aks.yaml`
-leaves it empty and the install on AKS fails on purpose. On kind it is `auctions.127-0-0-1.sslip.io`: the public DNS
+gateway's public IP: `auctions.<domain>` and `*.auctions.<domain>`. Until the domain exists, AKS uses
+`auctions.9-160-150-43.sslip.io`, made of the gateway's IP. The IP stays when the cluster is stopped and is lost only
+with the gateway's Service. On kind it is `auctions.127-0-0-1.sslip.io`: the public DNS
 service sslip.io answers every `*.127-0-0-1.sslip.io` name with `127.0.0.1`, so the tenant hosts work without any
 DNS setup. Some routers and DNS filters (DNS-rebinding protection) refuse such answers; then `curl` with
 `--resolve avto.auctions.127-0-0-1.sslip.io:8080:127.0.0.1` or a line per host in `/etc/hosts` does the same.
@@ -350,15 +351,17 @@ certificate comes from (`tls.issuer`):
 - **kind**: a CA of its own (`selfSigned`), so the browser warns until the CA is trusted. Its certificate:
   `kubectl get secret edge-ca -n rso -o jsonpath='{.data.ca\.crt}' --context kind-rso | base64 -d > edge-ca.crt`
   (for `curl --cacert edge-ca.crt`, or add it to the system keychain).
-- **AKS**: Let's Encrypt (`letsEncrypt`) with the DNS-01 challenge on Cloudflare, the only challenge that gives a
+- **AKS, for now**: also a CA of its own, because Let's Encrypt needs the domain. Get its certificate as on kind, with
+  `--context rso-cluster`.
+- **AKS with the domain**: Let's Encrypt (`letsEncrypt`) with the DNS-01 challenge on Cloudflare, the only challenge that gives a
   wildcard certificate. It needs a Cloudflare API token with Zone → DNS → Edit and Zone → Zone → Read, only for this
   zone, in a Secret created by hand before the chart (never in this repository):
   `kubectl create secret generic cloudflare-api-token -n rso --from-literal=api-token=<token> --context rso-cluster`.
   For the first try, use Let's Encrypt's staging server (`--set tls.letsEncrypt.server=https://acme-staging-v02.api.letsencrypt.org/directory`):
   the production one allows only a few failed attempts per hour. Once the staging certificate is issued, install
   again without it (delete the Secret `edge-tls` so a production certificate is issued at once).
-- **HSTS** (`tls.hstsMaxAge`, AKS one year): every answer on HTTPS tells the browser to use only HTTPS for the
-  domain and its subdomains, so even the first plain-HTTP request is avoided next time. Off on kind (a browser would
+- **HSTS** (`tls.hstsMaxAge`, one year once AKS has the domain): every answer on HTTPS tells the browser to use only HTTPS for the
+  domain and its subdomains, so even the first plain-HTTP request is avoided next time. Off until then (a browser would
   remember it for the shared `sslip.io` names).
 
 **Access tokens on the gateway.** Every tenant route has a SecurityPolicy. A request without a token passes: the
@@ -692,7 +695,7 @@ for db in catalog-db auction-db keycloak-db; do
   helm upgrade --install $db helm/postgres -f values/$db.yaml --kube-context rso-cluster -n rso --create-namespace --wait
 done
 helm upgrade --install nats nats/nats --version 2.15.3 -f values/nats.yaml --kube-context rso-cluster -n rso --create-namespace --wait
-helm upgrade --install keycloak helm/keycloak -f values/keycloak.yaml --kube-context rso-cluster -n rso --wait --timeout 10m
+helm upgrade --install keycloak helm/keycloak -f values/keycloak.yaml -f values/keycloak-aks.yaml --kube-context rso-cluster -n rso --wait --timeout 10m
 helm upgrade --install envoy-gateway oci://docker.io/envoyproxy/gateway-helm --version 1.10.0 -f values/envoy-gateway.yaml \
   --kube-context rso-cluster -n envoy-gateway-system --create-namespace --wait
 helm upgrade --install cert-manager oci://quay.io/jetstack/charts/cert-manager --version v1.21.3 -f values/cert-manager.yaml \
@@ -711,6 +714,20 @@ helm upgrade --install alloy grafana/alloy --version 1.17.0 -f values/alloy.yaml
 helm upgrade --install grafana grafana-community/grafana --version 15.5.4 -f values/grafana.yaml \
   --set-file dashboards.rso.auctions.json=monitoring/dashboards/auctions.json \
   --set-file dashboards.rso.logs.json=monitoring/dashboards/logs.json --kube-context rso-cluster -n monitoring --wait
+```
+
+A new cluster gets another public IP. Install `envoy-gateway`, `cert-manager` and `edge` first, read the IP with
+`kubectl get gateway edge -n rso --context rso-cluster`, put it into `values/edge-aks.yaml` and
+`values/keycloak-aks.yaml`, then install `edge` again and Keycloak for the first time.
+
+**Starting and stopping.** The cluster costs credit while it runs, so it is stopped when nobody needs it. Data, the
+public IP and all installed releases stay; after a start everything comes back by itself, without installing again.
+The disks, the IP and the load balancer are billed also while it is stopped.
+
+```shell
+az aks start -g rso-rg -n rso-cluster   # about 5 minutes
+az aks stop -g rso-rg -n rso-cluster
+az aks show -g rso-rg -n rso-cluster --query powerState.code -o tsv   # check: Stopped
 ```
 
 To move to a newer NATS version, change `--version` in both commands and the version in this README together, after

@@ -46,8 +46,8 @@ Odjemalec tako ne more ponarediti najemnika, svojega IP-ja ali naslova, iz kater
 - **Port 443:** gateway ima poslušalca HTTPS, ki konča TLS. Do storitev v gruči nato govori navaden HTTP.
 - **Port 80:** samo preusmeri na isti URL na HTTPS (`301`,
   [`route-https-redirect.yaml`](https://github.com/rso-auctions/platform/blob/dev/helm/edge/templates/route-https-redirect.yaml)).
-- **HSTS (na AKS):** vsak odgovor na HTTPS ima `Strict-Transport-Security` (eno leto, s poddomenami). Brskalnik
-  nato tudi prve zahteve ne pošlje več po HTTP. Na kind je izklopljen, ker si brskalnik glavo zapomni za skupna imena
+- **HSTS (na AKS z domeno):** vsak odgovor na HTTPS ima `Strict-Transport-Security` (eno leto, s poddomenami). Brskalnik
+  nato tudi prve zahteve ne pošlje več po HTTP. Do takrat je izklopljen, ker si brskalnik glavo zapomni za skupna imena
   `sslip.io`.
 - **URL-ji za nazaj:** Envoy postavi `X-Forwarded-Proto: https`, zato Keycloak in storitve gradijo URL-je s `https`
   (izdajatelj žetona, glava `Location`).
@@ -57,7 +57,8 @@ Vir certifikata je odvisen od okolja:
 | Okolje | Izdajatelj | Zakaj |
 | --- | --- | --- |
 | kind (razvoj) | lasten CA (`selfSigned`) | deluje brez domene in brez interneta; CA je v Secretu `edge-ca` in mu brskalnik ali `curl --cacert` zaupa |
-| AKS | Let's Encrypt, izziv DNS-01 na Cloudflare | samo DNS-01 da wildcard certifikat; žeton API za Cloudflare je v Secretu, ustvarjenem ročno, nikoli v repozitoriju |
+| AKS, zdaj | lasten CA (`selfSigned`) | domene še ni, Let's Encrypt pa jo potrebuje; brskalnik zato opozori |
+| AKS z domeno | Let's Encrypt, izziv DNS-01 na Cloudflare | samo DNS-01 da wildcard certifikat; žeton API za Cloudflare je v Secretu, ustvarjenem ročno, nikoli v repozitoriju |
 
 ## Preverjanje žetonov in najemnika
 
@@ -130,5 +131,7 @@ Keycloak z realmom. Preverjeno:
 
 Na Docker Compose (z obema storitvama in demo uporabniki) isti primeri za žetone vrnejo enake odgovore.
 
-**Odprto:** na AKS bo gateway nameščen, ko bo domena. Takrat se `baseDomain` nastavi v `values/edge-aks.yaml`,
-cert-manager pa izda certifikat Let's Encrypt.
+Na AKS gateway teče na začasnem naslovu iz svojega IP-ja (poglavje [8](08-oblak.md)).
+
+**Odprto:** domena. Ko bo, se `baseDomain` in izdajatelj zamenjata v `values/edge-aks.yaml`, cert-manager pa izda
+certifikat Let's Encrypt.

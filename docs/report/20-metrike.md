@@ -102,7 +102,7 @@ loadtest/run.sh
 
 Grafana je na <http://localhost:3000>, plošča *RSO Auctions*. V gruči se Prometheus in Grafana namestita iz uradnih
 Helm chartov z nastavitvami v [`values/prometheus.yaml`](../../values/prometheus.yaml) in
-[`values/grafana.yaml`](../../values/grafana.yaml). Namestitev je preizkušena na lokalni gruči kind.
+[`values/grafana.yaml`](../../values/grafana.yaml). Nameščena sta tudi na AKS (poglavje [8](08-oblak.md)).
 
 Plošča je datoteka v repozitoriju
 ([`monitoring/dashboards/auctions.json`](../../monitoring/dashboards/auctions.json)), zato je povsod enaka in gre čez
