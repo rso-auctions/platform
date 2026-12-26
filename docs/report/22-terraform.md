@@ -21,6 +21,9 @@ Moduli se med seboj ne poznajo. Glavna datoteka jih poveže: naslov shrambe, ki 
   Terraform ji dodeli vlogi za datoteke in vrste.
 - **Zgornja meja stroška.** Največ 5 instanc funkcije, največ 0,5 GB dnevnikov na dan, brezplačni nivo Content Safety.
 - **Vsebniki ne morejo postati javni.** Shramba to prepove, ker izvirniki lahko vsebujejo kraj posnetka.
+- **Dva ponudnika za eno aplikacijo.** Ponudnik `azurerm` funkciji vedno doda nastavitev, zaradi katere se ta ne
+  zažene (znana napaka ponudnika). Zato Microsoftov ponudnik `azapi` po vsaki spremembi nastavitve zapiše še enkrat,
+  brez nje.
 - **Naročnina samo na izvirnike.** Če bi Event Grid javljal tudi izdelane slike, bi funkcija sprožala sama sebe.
 
 ## Potek
@@ -37,8 +40,21 @@ Moduli se med seboj ne poznajo. Glavna datoteka jih poveže: naslov shrambe, ki 
 pred kodo ni, da velja samo za izvirnike in kliče pravo funkcijo, da ima funkcija natanko dve vlogi in nobenega ključa
 shrambe ter da Terraform zavrne regijo brez preverjanja slik.
 
+26. 12. 2026 smo opis izvedli v Azure:
+
+| Korak | Izid |
+| --- | --- |
+| prvi `plan` | 14 novih virov, nič spremenjenih ali izbrisanih |
+| prvi `apply` | vseh 14 virov v 2 min 39 s |
+| drugi `apply`, po namestitvi kode | naročnina Event Grid ustvarjena |
+| naslednji `plan` | brez sprememb: stanje v Azure je enako zapisanemu |
+
+Drugi `apply` prvič ni uspel, ker funkcija na preverjanje Event Grid ni odgovorila. Vzrok je bila nastavitev iz
+razdelka o odločitvah. Testi z nadomestkom ponudnika tega niso mogli pokazati, zato je bil pravi preizkus nujen.
+
 ## Omejitve
 
-- V Azure še ni izveden noben `plan` ali `apply`.
 - Gruča AKS je bila ustvarjena ročno in je Terraform ne upravlja.
-- Stanje je lokalna datoteka in vsebuje ključe v berljivi obliki, zato ni v Gitu. Za delo v skupini bi moralo biti v skupni shrambi z zaklepanjem.
+- Stanje je lokalna datoteka in vsebuje ključe v berljivi obliki, zato ni v Gitu. Za delo v skupini bi moralo biti v
+  skupni shrambi z zaklepanjem.
+- Kodo funkcije naložimo z ukazom, ne s Terraformom in še ne s cevovodom.

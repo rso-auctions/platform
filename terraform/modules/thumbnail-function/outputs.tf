@@ -9,7 +9,9 @@ output "subscriptions" {
 }
 
 output "app_settings" {
-  value = azurerm_function_app_flex_consumption.this.app_settings
+  description = "The settings as they are written last."
+  value       = azapi_resource_action.app_settings.body.properties
+  sensitive   = true
 }
 
 output "storage_roles" {

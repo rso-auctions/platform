@@ -3,6 +3,19 @@ terraform {
     azurerm = {
       source = "hashicorp/azurerm"
     }
+    azapi = {
+      source = "Azure/azapi"
+    }
+  }
+}
+
+locals {
+  # Addresses of the storage account without a key: the app signs in with its identity.
+  app_settings = {
+    AzureWebJobsStorage__blobServiceUri  = var.blob_endpoint
+    AzureWebJobsStorage__queueServiceUri = var.queue_endpoint
+    PhotosStorage__blobServiceUri        = var.blob_endpoint
+    PhotosStorage__queueServiceUri       = var.queue_endpoint
   }
 }
 
@@ -59,21 +72,33 @@ resource "azurerm_function_app_flex_consumption" "this" {
     type = "SystemAssigned"
   }
 
-  app_settings = {
-    # The provider writes a connection string without a key here, and the host would take it before the identity
-    # (hashicorp/terraform-provider-azurerm#33211). It also hides the empty value again when reading, so every plan
-    # shows this one setting as added.
-    AzureWebJobsStorage              = ""
-    AzureWebJobsStorage__accountName = var.storage_account_name
-    PhotosStorage__blobServiceUri    = var.blob_endpoint
-    PhotosStorage__queueServiceUri   = var.queue_endpoint
-  }
+  app_settings = local.app_settings
 
   site_config {
     application_insights_connection_string = azurerm_application_insights.this.connection_string
   }
 
   tags = var.tags
+}
+
+# azurerm always adds the setting AzureWebJobsStorage, a connection string without a key, and hides it when reading
+# (hashicorp/terraform-provider-azurerm#33211). The host then takes it instead of the addresses above and the function
+# does not start; an empty value does not help either. So the settings are written once more, without it, after every
+# change of the app.
+resource "azapi_resource_action" "app_settings" {
+  type        = "Microsoft.Web/sites/config@2024-04-01"
+  resource_id = "${azurerm_function_app_flex_consumption.this.id}/config/appsettings"
+  method      = "PUT"
+
+  body = {
+    properties = merge(local.app_settings, {
+      APPLICATIONINSIGHTS_CONNECTION_STRING = azurerm_application_insights.this.connection_string
+    })
+  }
+
+  lifecycle {
+    replace_triggered_by = [azurerm_function_app_flex_consumption.this]
+  }
 }
 
 # Blob Data Owner is what the trigger asks for (it keeps leases and records of processed files). Every new photo waits
@@ -125,6 +150,9 @@ resource "azurerm_eventgrid_system_topic_event_subscription" "new_photo" {
       "?functionName=Host.Functions.createThumbnails",
       "&code=${data.azurerm_function_app_host_keys.this[0].blobs_extension_key}",
     ])
+    # The defaults, written out so that a later plan shows no change.
+    max_events_per_batch              = 1
+    preferred_batch_size_in_kilobytes = 64
   }
 
   lifecycle {
@@ -134,5 +162,5 @@ resource "azurerm_eventgrid_system_topic_event_subscription" "new_photo" {
     }
   }
 
-  depends_on = [azurerm_role_assignment.storage]
+  depends_on = [azurerm_role_assignment.storage, azapi_resource_action.app_settings]
 }

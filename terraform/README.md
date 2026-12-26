@@ -3,7 +3,7 @@
 Everything in Azure that photos of items need, in its own resource group. The AKS cluster was made by hand earlier and
 is not managed here.
 
-> Status: `validate` and the tests pass. Nothing has been applied to Azure yet.
+> Status: applied on 2026-12-26 (`rso-photos-rg`, francecentral).
 
 | Module | Creates |
 | --- | --- |
@@ -30,8 +30,21 @@ terraform apply
 - Keep `photos.auto.tfvars` (not in Git): without it the next apply removes the subscription.
 - Give catalog-service the connection string only after the second apply. Event Grid does not report earlier uploads,
   so photos from before would stay without sizes.
-- Every later plan shows the app setting `AzureWebJobsStorage` as added. This is a known fault of the provider
-  ([#33211](https://github.com/hashicorp/terraform-provider-azurerm/issues/33211)) and does no harm.
+- The provider `azurerm` always writes a setting `AzureWebJobsStorage` that stops the function
+  ([#33211](https://github.com/hashicorp/terraform-provider-azurerm/issues/33211)), so the provider `azapi` writes the
+  settings once more without it ([`main.tf`](modules/thumbnail-function/main.tf)).
+
+**The function's code** is built and deployed from the repository
+[thumbnail-function](https://github.com/rso-auctions/thumbnail-function#development).
+
+**catalog-service on AKS** reads the connection string from the Secret `photos-storage`, in both namespaces:
+
+```shell
+for ns in rso tenant-premium; do
+  terraform output -raw photos_connection_string | kubectl create secret generic photos-storage \
+    --from-file=connection-string=/dev/stdin -n $ns --context rso-cluster
+done
+```
 
 `terraform test` runs without Azure, against a mock of the provider. `terraform destroy` removes the resource group with
 all photos in it.

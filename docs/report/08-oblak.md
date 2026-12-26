@@ -2,8 +2,8 @@
 
 ## Kje teče
 
-Celotna aplikacija, razen fotografij, teče v Azure Kubernetes Service (AKS), v gruči `rso-cluster` v regiji
-`belgiumcentral`. AKS je upravljani Kubernetes: nadzorni del gruče vzdržuje Azure, naša so vozlišča, na katerih
+Celotna aplikacija teče v Azure Kubernetes Service (AKS), v gruči `rso-cluster` v regiji `belgiumcentral`.
+Zunaj gruče sta samo shramba za fotografije in funkcija, ki jih pomanjša ([16](16-serverless.md)). AKS je upravljani Kubernetes: nadzorni del gruče vzdržuje Azure, naša so vozlišča, na katerih
 tečejo podi. Vozlišči sta dve (`Standard_DS2_v2`, vsako 2 jedri in 7 GB). Več jih študentska naročnina ne dovoli, ker
 ima za to vrsto kvoto štirih jeder.
 
@@ -53,14 +53,16 @@ Prva namestitev celote je 26. 12. 2026 trajala 11 minut, od pripravljene gruče 
 | Korak | Izid |
 | --- | --- |
 | prijava prek Keycloaka (OIDC s PKCE) | uspe |
-| prodajalec ustvari in odda predmet | `201`, `200` |
+| prodajalec ustvari predmet in doda fotografijo | `201`, `200` |
+| funkcija naredi pomanjšano sliko | po 0,9 do 5,1 s |
+| prodajalec odda predmet | `200` |
 | prodajalec ga skuša sam odobriti | `403` |
 | moderator ga odobri | `200` |
 | prodajalec razpiše dražbo, auction-service prek gRPC preveri predmet | `201` |
 | catalog-service prek NATS izve za dražbo | predmet je v dražbi po približno 1 s |
 | kupec ponudi (samo `avto`) | `200` |
 | na naslovu druge hiše tega predmeta ni (samo `avto`) | `404` |
-| naslov druge hiše zavrne žeton iz hiše `avto` | zavrnjen |
+| naslov druge hiše zavrne žeton iz hiše `avto` | `403` |
 
 Med posodobitvijo catalog-service smo 260-krat zapored poklicali katalog. Vsi odgovori so bili `200`, posodobitev je
 trajala 29 sekund. Prometheus je bral metrike vseh šestih podov storitev, Loki pa
@@ -81,8 +83,6 @@ V brskalniku se odpre <https://avto.auctions.9-160-150-43.sslip.io>, opozorilo o
 
 - Domene še ni. Naslov je začasen, certifikat pa je podpisal naš CA, zato brskalnik opozori. Z domeno ga izda Let's
   Encrypt ([23](23-api-gateway.md)).
-- Fotografije na AKS še ne delajo, ker shramba in funkcija v Azure še nista ustvarjeni ([16](16-serverless.md),
-  [22](22-terraform.md)).
 - Pravila NetworkPolicy so nameščena, vendar jih gruča brez omrežnega pogona ne uveljavlja
   ([10](10-vec-najemnikov.md)).
 - Baze, NATS in Keycloak imajo po en pod. Če vozlišče odpove, se Keycloak čez nekaj minut sam zažene na drugem. Baze

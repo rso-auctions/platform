@@ -20,6 +20,7 @@ mock_provider "azurerm" {
   }
   mock_resource "azurerm_function_app_flex_consumption" {
     defaults = {
+      id               = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rso-photos-rg/providers/Microsoft.Web/sites/rso-thumbnails-abc123"
       default_hostname = "rso-thumbnails-abc123.azurewebsites.net"
       identity         = { principal_id = "11111111-1111-1111-1111-111111111111" }
     }
@@ -29,19 +30,26 @@ mock_provider "azurerm" {
   }
 }
 
+mock_provider "azapi" {}
+
 run "before_the_code_is_deployed" {
+  variables {
+    thumbnail_function_deployed = false
+  }
+
   assert {
     condition     = length(module.thumbnail_function.subscriptions) == 0
     error_message = "Event Grid must not subscribe a function that is not there yet."
   }
 
   assert {
-    condition = module.thumbnail_function.app_settings == tomap({
-      AzureWebJobsStorage              = ""
-      AzureWebJobsStorage__accountName = module.storage.account_name
-      PhotosStorage__blobServiceUri    = "https://rsoauctionsabc123.blob.core.windows.net/"
-      PhotosStorage__queueServiceUri   = "https://rsoauctionsabc123.queue.core.windows.net/"
-    })
+    condition = toset(keys(module.thumbnail_function.app_settings)) == toset([
+      "APPLICATIONINSIGHTS_CONNECTION_STRING",
+      "AzureWebJobsStorage__blobServiceUri",
+      "AzureWebJobsStorage__queueServiceUri",
+      "PhotosStorage__blobServiceUri",
+      "PhotosStorage__queueServiceUri",
+    ])
     error_message = "The function must reach storage with its identity, without a connection string."
   }
 
@@ -84,7 +92,6 @@ run "refuses_a_subscription_without_the_key" {
     resource_group_name   = "rso-photos-rg"
     location              = "francecentral"
     storage_account_id    = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rso-photos-rg/providers/Microsoft.Storage/storageAccounts/rsoauctionsabc123"
-    storage_account_name  = "rsoauctionsabc123"
     blob_endpoint         = "https://rsoauctionsabc123.blob.core.windows.net/"
     queue_endpoint        = "https://rsoauctionsabc123.queue.core.windows.net/"
     package_container_url = "https://rsoauctionsabc123.blob.core.windows.net/function-packages"

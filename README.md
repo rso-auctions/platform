@@ -728,7 +728,7 @@ first, read the IP with `kubectl get gateway edge -n rso --context rso-cluster`,
 
 ```shell
 aks/demo-users.sh                    # the users of Compose and two of premium, with a random password
-python3 aks/check_path.py avto       # sign-in, item, review, auction and bid through the public address; also: premium
+python3 aks/check_path.py avto       # sign-in, item with photo, review, auction and bid through the public address; also: premium
 # the password, for signing in by hand:
 kubectl get secret demo-users -n rso --context rso-cluster -o jsonpath='{.data.password}' | base64 -d; echo
 ```

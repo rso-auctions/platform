@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""The whole path on AKS through the public gateway: sign-in (code flow with PKCE), item, review, auction, bid.
+"""The whole path on AKS through the public gateway: sign-in (code flow with PKCE), item with a photo,
+review, auction, bid.
 
 Usage: python3 aks/check_path.py [avto|tech|premium]    (default avto; needs aks/demo-users.sh first)
 Leaves the item and its auction (two hours) in the tenant. Standard library only.
@@ -14,12 +15,14 @@ import pathlib
 import re
 import secrets
 import ssl
+import struct
 import subprocess
 import sys
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import zlib
 
 TENANT = sys.argv[1] if len(sys.argv) > 1 else "avto"
 VALUES = pathlib.Path(__file__).parent.parent / "values" / "edge-aks.yaml"
@@ -46,12 +49,14 @@ def opener():
     return urllib.request.build_opener(urllib.request.HTTPSHandler(context=TLS), cookies, NoRedirect())
 
 
-def send(client, url, form=None, body=None, token=None, method=None):
+def send(client, url, form=None, body=None, token=None, method=None, photo=None):
     headers, data = {}, None
     if form is not None:
         data = urllib.parse.urlencode(form).encode()
     if body is not None:
         data, headers["Content-Type"] = json.dumps(body).encode(), "application/json"
+    if photo is not None:
+        data, headers["Content-Type"], method = photo, "image/png", "PUT"
     if token:
         headers["Authorization"] = "Bearer " + token
     request = urllib.request.Request(url, data=data, headers=headers, method=method)
@@ -59,7 +64,10 @@ def send(client, url, form=None, body=None, token=None, method=None):
         answer = client.open(request, timeout=20)
     except urllib.error.HTTPError as error:
         answer = error
-    return answer.status, answer.read().decode(), answer.headers
+    content = answer.read()
+    if answer.headers.get_content_maintype() != "image":
+        content = content.decode()
+    return answer.status, content, answer.headers
 
 
 def check(name, got, *wanted, detail=""):
@@ -88,11 +96,24 @@ def sign_in(user):
     return json.loads(answer)["access_token"]
 
 
-def api(path, token=None, body=None, tenant=TENANT):
-    status, answer, _ = send(opener(), f"https://{tenant}.{DOMAIN}{path}", body=body, token=token)
+def picture(width=1200, height=900):
+    """A small PNG with a colour gradient."""
+
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+
+    rows = b"".join(b"\0" + bytes(v for x in range(width) for v in (x * 255 // width, y * 255 // height, 120))
+                    for y in range(height))
+    header = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b"")
+
+
+def api(path, token=None, body=None, tenant=TENANT, photo=None):
+    url = f"https://{tenant}.{DOMAIN}{path}"
+    status, answer, _ = send(opener(), url, body=body, token=token, photo=photo)
     try:
         return status, json.loads(answer)
-    except ValueError:
+    except (ValueError, UnicodeDecodeError):
         return status, answer
 
 
@@ -104,6 +125,14 @@ category = (categories if isinstance(categories, list) else categories["items"])
 new_item = {"title": f"Preizkus {time.strftime('%d. %m. %H:%M:%S')}", "categoryId": category}
 status, item = api("/catalog/api/v1/items", seller, new_item)
 check("create item", status, 201, detail=item)
+
+status, item = api(f"/catalog/api/v1/items/{item['id']}/photo?version={item['version']}", seller, photo=picture())
+check("upload photo", status, 200, detail=item)
+uploaded = time.time()
+while (status := api(item["thumbnailUrl"])[0]) == 404 and time.time() - uploaded < 60:
+    time.sleep(0.5)
+check(f"small photo from the function after {time.time() - uploaded:.1f} s", status, 200)
+
 status, item = api(f"/catalog/api/v1/items/{item['id']}/submit", seller, {"version": item["version"]})
 check("submit item", status, 200, detail=item)
 

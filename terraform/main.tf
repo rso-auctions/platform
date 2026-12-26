@@ -29,7 +29,6 @@ module "thumbnail_function" {
   resource_group_name   = azurerm_resource_group.photos.name
   location              = azurerm_resource_group.photos.location
   storage_account_id    = module.storage.account_id
-  storage_account_name  = module.storage.account_name
   blob_endpoint         = module.storage.blob_endpoint
   queue_endpoint        = module.storage.queue_endpoint
   package_container_url = module.storage.package_container_url

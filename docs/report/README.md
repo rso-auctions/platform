@@ -20,11 +20,11 @@ preveri.
 | 13 Odpornost na napake | [13-odpornost.md](13-odpornost.md) | narejeno |
 | 14 Upravljanje konfiguracije | [14-konfiguracija.md](14-konfiguracija.md) | narejeno |
 | 15 Grafični vmesnik | [15-gui.md](15-gui.md) | narejeno |
-| 16 Serverless | [16-serverless.md](16-serverless.md) | deluje lokalno, v Azure še ni nameščeno |
+| 16 Serverless | [16-serverless.md](16-serverless.md) | narejeno |
 | 17 GraphQL in gRPC | [17-graphql-grpc.md](17-graphql-grpc.md) | narejeno |
 | 18 Sporočilni sistem | [18-sporocilni-sistem.md](18-sporocilni-sistem.md) | narejeno |
 | 19 Centralizirano beleženje | [19-belezenje.md](19-belezenje.md) | narejeno |
 | 20 Zbiranje metrik | [20-metrike.md](20-metrike.md) | narejeno |
-| 22 Terraform | [22-terraform.md](22-terraform.md) | napisano in testirano, v Azure še ni izvedeno |
+| 22 Terraform | [22-terraform.md](22-terraform.md) | narejeno |
 | 23 API Gateway | [23-api-gateway.md](23-api-gateway.md) | narejeno (certifikat Let's Encrypt po domeni) |
 | 24 IAM, OAuth2, OIDC | [24-iam-oidc.md](24-iam-oidc.md) | narejeno |

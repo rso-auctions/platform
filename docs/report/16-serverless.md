@@ -53,7 +53,17 @@ Dve ravni določata, koliko fotografij se obdeluje hkrati:
   štiri fotografije z 12 milijoni slikovnih pik hkrati porabijo približno 290 MB (izmerjeno), štiri največje dovoljene
   (60 milijonov) pa več kot 1 GB. Instanca zato potrebuje 2048 MB.
 - **Število instanc:** Azure jih dodaja, ko dogodki čakajo, in odstrani, ko dela ni več. Nastavi se največje število
-  instanc in velikost pomnilnika posamezne instance.
+  instanc in velikost pomnilnika posamezne instance, pri nas 5 in 2048 MB.
+
+Izmerjeno v Azure 26. 12. 2026 s fotografijami 4000 × 3000 (4 MB):
+
+| Poskus | Izid |
+| --- | --- |
+| ena fotografija, ko ne teče nobena instanca | obe sliki po 7,8 s, ker se mora instanca najprej zagnati |
+| ena fotografija takoj zatem | obe sliki po 2,0 s |
+| 40 fotografij hkrati | vseh 40 uspešno, polovica v 12 s po nalaganju, zadnja po 15 s; delali sta dve instanci |
+
+Posamezno izvajanje je pri 40 hkratnih trajalo 1,8 s (mediana), 95 % jih je bilo krajših od 2,1 s.
 
 ## Napake
 
@@ -64,7 +74,16 @@ Dve ravni določata, koliko fotografij se obdeluje hkrati:
 | Isti dogodek pride dvakrat | iste datoteke zapiše še enkrat, rezultat je enak |
 | Prodajalec medtem zamenja fotografijo ali izbriše predmet | funkcija po pisanju preveri, ali izvirnik še obstaja; če ne, izbriše, kar je zapisala |
 
+## V Azure
+
+Vire ustvari Terraform ([22](22-terraform.md)): shrambo, funkcijo na načrtu Flex Consumption, naročnino Event Grid in
+Application Insights. Funkcija se v shrambo prijavi s svojo identiteto, zato v njenih nastavitvah ni ključa. V
+Application Insights je vsako izvajanje s trajanjem, instanco in dnevnikom.
+
 ## Kako se preveri
+
+V Azure celo pot preveri `python3 aks/check_path.py avto` ([8](08-oblak.md)): prodajalec prek javnega naslova naloži
+sliko, skripta pa počaka na pomanjšano.
 
 V Docker Compose teče pravi gostitelj Azure Functions s funkcijo in Azurite namesto Blob Storage
 ([navodila](https://github.com/rso-auctions/platform#docker-compose)):
@@ -81,5 +100,5 @@ ponavljanja, ki je delo gostitelja.
 
 - Vrste `webjobs-blobtrigger-poison` nihče ne bere. Če obdelava petkrat ne uspe, mora prodajalec fotografijo naložiti
   znova.
-- Funkcija v Azure še ni nameščena. Takrat pridejo tudi opazovanje v Application Insights in meritev, kako se število
-  instanc odzove na obremenitev.
+- catalog-service se v shrambo prijavi s ključem iz Secreta, ne z identiteto kot funkcija.
+- Prva fotografija po premoru čaka na zagon instance. Prodajalca to ne ustavi, ker se nalaganje konča prej.
