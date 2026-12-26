@@ -97,6 +97,10 @@ ponovitve, čakanje na fotografijo in to, da se izid prejšnje fotografije ne pr
 | pravi ključ, neškodljiva slika | »nič spornega«; sam klic je trajal 0,4 do 0,7 s |
 | napačen ključ (odgovor 401) | predmet je šel v pregled in bil odobren kot običajno, fotografija je označena kot nepregledana |
 
+Isti dan zvečer smo novo različico namestili na AKS in celotno pot ponovili s skripto
+[`check_path.py`](https://github.com/rso-auctions/platform/blob/dev/aks/check_path.py). Za najemnika `avto` in `premium` je
+fotografijo preverila prava storitev in moderator je dobil izid »ni našel spornega«.
+
 **Demo.** V Compose sta potrebni spremenljivki `CONTENT_SAFETY_ENDPOINT` in `CONTENT_SAFETY_KEY` (README platform). Kot
 `avto-prodajalec` dodaj predmet s fotografijo in ga oddaj, kot `avto-moderator` odpri »Pregled predmetov«.
 
@@ -105,4 +109,3 @@ ponovitve, čakanje na fotografijo in to, da se izid prejšnje fotografije ne pr
 - Opozorila na zares sporni sliki s pravo storitvijo še nismo preizkusili, samo z nadomestnim strežnikom. Preprosti
   risbi z grozilnim napisom je prava storitev dala oceno 0.
 - Izgubljenega izida ne ponovimo sami. Predmet se znova preveri, ko ga prodajalec umakne in spet odda.
-- Na AKS preverjanje še ne teče: nova različica storitve in Secret prideta z naslednjo namestitvijo.
