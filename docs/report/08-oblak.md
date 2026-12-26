@@ -2,10 +2,12 @@
 
 ## Kje teče
 
-Celotna aplikacija teče v Azure Kubernetes Service (AKS), v gruči `rso-cluster` v regiji `belgiumcentral`.
-Zunaj gruče sta samo shramba za fotografije in funkcija, ki jih pomanjša ([16](16-serverless.md)). AKS je upravljani Kubernetes: nadzorni del gruče vzdržuje Azure, naša so vozlišča, na katerih
-tečejo podi. Vozlišči sta dve (`Standard_DS2_v2`, vsako 2 jedri in 7 GB). Več jih študentska naročnina ne dovoli, ker
-ima za to vrsto kvoto štirih jeder.
+Celotna aplikacija teče v Azure Kubernetes Service (AKS), v gruči `rso-cluster` v regiji `belgiumcentral`. Zunaj gruče
+so viri za fotografije: shramba, funkcija, ki fotografije pomanjša, in njuni pomožni viri ([22](22-terraform.md)).
+
+AKS je upravljani Kubernetes: nadzorni del gruče vzdržuje Azure, naša so vozlišča, na katerih tečejo podi. Vozlišči
+sta dve (`Standard_DS2_v2`, vsako 2 jedri in 7 GB). Več jih študentska naročnina ne dovoli, ker ima za to vrsto kvoto
+štirih jeder.
 
 ![Dražba na javnem naslovu gruče AKS](img/08-drazba-na-aks.png)
 
@@ -54,7 +56,7 @@ Prva namestitev celote je 26. 12. 2026 trajala 11 minut, od pripravljene gruče 
 | --- | --- |
 | prijava prek Keycloaka (OIDC s PKCE) | uspe |
 | prodajalec ustvari predmet in doda fotografijo | `201`, `200` |
-| funkcija naredi pomanjšano sliko | po 0,9 do 5,1 s |
+| funkcija naredi pomanjšano sliko | na voljo 0,9 do 5,1 s po nalaganju |
 | prodajalec odda predmet | `200` |
 | prodajalec ga skuša sam odobriti | `403` |
 | moderator ga odobri | `200` |

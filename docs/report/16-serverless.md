@@ -59,11 +59,11 @@ Izmerjeno v Azure 26. 12. 2026 s fotografijami 4000 × 3000 (4 MB):
 
 | Poskus | Izid |
 | --- | --- |
-| ena fotografija, ko ne teče nobena instanca | obe sliki po 7,8 s, ker se mora instanca najprej zagnati |
-| ena fotografija takoj zatem | obe sliki po 2,0 s |
+| ena fotografija, ko ne teče nobena instanca | obe sliki sta bili na voljo 7,8 s po nalaganju, ker se mora instanca najprej zagnati |
+| ena fotografija takoj zatem | obe sliki sta bili na voljo 2,0 s po nalaganju |
 | 40 fotografij hkrati | vseh 40 uspešno, polovica v 12 s po nalaganju, zadnja po 15 s; delali sta dve instanci |
 
-Posamezno izvajanje je pri 40 hkratnih trajalo 1,8 s (mediana), 95 % jih je bilo krajših od 2,1 s.
+Pri 40 hkratnih fotografijah je bila polovica izvajanj krajša od 1,8 s, 95 % pa krajših od 2,1 s.
 
 ## Napake
 
@@ -78,7 +78,7 @@ Posamezno izvajanje je pri 40 hkratnih trajalo 1,8 s (mediana), 95 % jih je bilo
 
 Vire ustvari Terraform ([22](22-terraform.md)): shrambo, funkcijo na načrtu Flex Consumption, naročnino Event Grid in
 Application Insights. Funkcija se v shrambo prijavi s svojo identiteto, zato v njenih nastavitvah ni ključa. V
-Application Insights je vsako izvajanje s trajanjem, instanco in dnevnikom.
+Application Insights so izvajanja s trajanjem, instanco in dnevnikom.
 
 ## Kako se preveri
 
@@ -100,5 +100,6 @@ ponavljanja, ki je delo gostitelja.
 
 - Vrste `webjobs-blobtrigger-poison` nihče ne bere. Če obdelava petkrat ne uspe, mora prodajalec fotografijo naložiti
   znova.
-- catalog-service se v shrambo prijavi s ključem iz Secreta, ne z identiteto kot funkcija.
+- catalog-service se v shrambo prijavi s ključem iz Secreta, ne z identiteto kot funkcija. Ključ odpre fotografije
+  vseh najemnikov ([10](10-vec-najemnikov.md)).
 - Prva fotografija po premoru čaka na zagon instance. Prodajalca to ne ustavi, ker se nalaganje konča prej.

@@ -8,12 +8,13 @@ Storitvi (Quarkus) bereta konfiguracijo iz več virov. Kasnejši vir povozi prej
 | --- | --- | --- |
 | `application.properties` | v sliki ([auction-service](https://github.com/rso-auctions/auction-service/blob/dev/src/main/resources/application.properties)) | nova gradnja |
 | profil (`%dev.`, `%test.`) | ista datoteka, samo v razvojnem načinu in testih | nova gradnja |
-| okoljske spremenljivke | v gruči glavni ConfigMap (`envFrom`) in Secret z geslom baze, oba nastavi Helm | ponovni zagon; pod ima v anotaciji kontrolno vsoto ConfigMapa, zato `helm upgrade` sam zamenja pode |
+| okoljske spremenljivke | v gruči glavni ConfigMap (`envFrom`) in Secreta z geslom baze in ključem shrambe za fotografije | ponovni zagon; pod ima v anotaciji kontrolno vsoto ConfigMapa, zato `helm upgrade` sam zamenja pode |
 | datoteka s pravili | v gruči ConfigMap `auction-service-rules`, priklopljen kot mapa | **brez ponovnega zagona**, v približno 1–1,5 minute |
 
 Okolja se razlikujejo samo po vrednostih Helm (`values-dev.yaml` za kind, `values-prod.yaml` za AKS,
 `values-tenant-premium.yaml` za premium najemnika). Slika je povsod ista. Gesla niso v repozitoriju: v gruči so v
-Secretih, ki jih ustvari platform.
+Secretih. Tiste z gesli baz ustvari platform, `photos-storage` s ključem shrambe pa se ustvari ročno iz izpisa
+Terraforma. Po spremembi Secreta je treba pode zagnati znova.
 
 Vsi parametri so v tabeli v README storitve, z namenom, privzeto vrednostjo in časom, ko se lahko spremenijo
 ([auction-service, Configuration](https://github.com/rso-auctions/auction-service#configuration),

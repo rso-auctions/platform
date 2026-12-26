@@ -43,14 +43,20 @@ run "before_the_code_is_deployed" {
   }
 
   assert {
-    condition = toset(keys(module.thumbnail_function.app_settings)) == toset([
-      "APPLICATIONINSIGHTS_CONNECTION_STRING",
-      "AzureWebJobsStorage__blobServiceUri",
-      "AzureWebJobsStorage__queueServiceUri",
-      "PhotosStorage__blobServiceUri",
-      "PhotosStorage__queueServiceUri",
-    ])
+    condition = {
+      for name, value in module.thumbnail_function.app_settings : name => value if name != "APPLICATIONINSIGHTS_CONNECTION_STRING"
+      } == {
+      AzureWebJobsStorage__blobServiceUri  = "https://rsoauctionsabc123.blob.core.windows.net/"
+      AzureWebJobsStorage__queueServiceUri = "https://rsoauctionsabc123.queue.core.windows.net/"
+      PhotosStorage__blobServiceUri        = "https://rsoauctionsabc123.blob.core.windows.net/"
+      PhotosStorage__queueServiceUri       = "https://rsoauctionsabc123.queue.core.windows.net/"
+    }
     error_message = "The function must reach storage with its identity, without a connection string."
+  }
+
+  assert {
+    condition     = endswith(module.thumbnail_function.app_settings_id, "/sites/rso-thumbnails-abc123/config/appsettings")
+    error_message = "The settings must replace those of the function app."
   }
 
   assert {

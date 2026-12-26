@@ -113,7 +113,7 @@ def api(path, token=None, body=None, tenant=TENANT, photo=None):
     status, answer, _ = send(opener(), url, body=body, token=token, photo=photo)
     try:
         return status, json.loads(answer)
-    except (ValueError, UnicodeDecodeError):
+    except ValueError:
         return status, answer
 
 

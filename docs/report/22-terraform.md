@@ -10,7 +10,7 @@ zapisano, kaj naj obstaja, Terraform pa ugotovi, kaj mora ustvariti, spremeniti 
 | --- | --- |
 | [`storage`](https://github.com/rso-auctions/platform/tree/dev/terraform/modules/storage) | shrambo za fotografije s tremi zasebnimi vsebniki |
 | [`thumbnail-function`](https://github.com/rso-auctions/platform/tree/dev/terraform/modules/thumbnail-function) | funkcijo iz poglavja [16](16-serverless.md): načrt Flex Consumption, identiteto s pravicami, Application Insights in naročnino Event Grid |
-| [`content-safety`](https://github.com/rso-auctions/platform/tree/dev/terraform/modules/content-safety) | Azure AI Content Safety za preverjanje fotografij |
+| [`content-safety`](https://github.com/rso-auctions/platform/tree/dev/terraform/modules/content-safety) | Azure AI Content Safety za preverjanje fotografij (ustvarjen, storitev ga še ne uporablja) |
 
 Moduli se med seboj ne poznajo. Glavna datoteka jih poveže: naslov shrambe, ki ga vrne prvi, poda drugemu.
 
@@ -21,9 +21,9 @@ Moduli se med seboj ne poznajo. Glavna datoteka jih poveže: naslov shrambe, ki 
   Terraform ji dodeli vlogi za datoteke in vrste.
 - **Zgornja meja stroška.** Največ 5 instanc funkcije, največ 0,5 GB dnevnikov na dan, brezplačni nivo Content Safety.
 - **Vsebniki ne morejo postati javni.** Shramba to prepove, ker izvirniki lahko vsebujejo kraj posnetka.
-- **Dva ponudnika za eno aplikacijo.** Ponudnik `azurerm` funkciji vedno doda nastavitev, zaradi katere se ta ne
-  zažene (znana napaka ponudnika). Zato Microsoftov ponudnik `azapi` po vsaki spremembi nastavitve zapiše še enkrat,
-  brez nje.
+- **Dva ponudnika za eno aplikacijo.** Ponudnik je vtičnik, prek katerega Terraform upravlja Azure. `azurerm`
+  funkciji vedno doda nastavitev, zaradi katere se ta ne zažene (znana napaka). Zato po vsaki spremembi funkcije
+  Microsoftov ponudnik `azapi` še enkrat zapiše vse nastavitve, brez sporne.
 - **Naročnina samo na izvirnike.** Če bi Event Grid javljal tudi izdelane slike, bi funkcija sprožala sama sebe.
 
 ## Potek
@@ -40,7 +40,7 @@ Moduli se med seboj ne poznajo. Glavna datoteka jih poveže: naslov shrambe, ki 
 pred kodo ni, da velja samo za izvirnike in kliče pravo funkcijo, da ima funkcija natanko dve vlogi in nobenega ključa
 shrambe ter da Terraform zavrne regijo brez preverjanja slik.
 
-26. 12. 2026 smo opis izvedli v Azure:
+26. 12. 2026 smo po tem opisu ustvarili vire v Azure:
 
 | Korak | Izid |
 | --- | --- |
@@ -50,7 +50,7 @@ shrambe ter da Terraform zavrne regijo brez preverjanja slik.
 | naslednji `plan` | brez sprememb: stanje v Azure je enako zapisanemu |
 
 Drugi `apply` prvič ni uspel, ker funkcija na preverjanje Event Grid ni odgovorila. Vzrok je bila nastavitev iz
-razdelka o odločitvah. Testi z nadomestkom ponudnika tega niso mogli pokazati, zato je bil pravi preizkus nujen.
+razdelka o odločitvah. Zapis nastavitev z `azapi` smo dodali šele takrat, zato prvi `plan` zdaj našteje 15 virov. Testi z nadomestkom ponudnika tega niso mogli pokazati, zato je bil pravi preizkus nujen.
 
 ## Omejitve
 

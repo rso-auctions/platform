@@ -621,7 +621,7 @@ Two ways of keeping tenants (auction houses) apart run side by side:
 | Data | a PostgreSQL schema per tenant (`tenant_avto`, …) in the shared databases | its own databases (`catalog-db`, `auction-db`) in its namespace |
 | Resources | shared | a ResourceQuota of its own: an upper bound, so it cannot starve the others (it reserves nothing for the tenant) |
 | Network | the gateway's routes and the services' tenant checks | in addition a NetworkPolicy: from outside its namespace only the gateway and Prometheus reach its services, and nobody its databases |
-| Shared by all | Keycloak (one realm, the `tenant` claim), NATS, the gateway with its policies, the web app | the same |
+| Shared by all | Keycloak (one realm, the `tenant` claim), NATS, the gateway with its policies, the web app, the storage account for photos with its function (kept apart by the first part of a file's name; the key opens all of it) | the same |
 
 **The namespace** comes from the chart [`helm/tenant-namespace`](helm/tenant-namespace), with
 [`values/tenant-premium.yaml`](values/tenant-premium.yaml):
@@ -746,6 +746,9 @@ az aks show -g rso-rg -n rso-cluster --query powerState.code -o tsv   # check: S
 
 To move to a newer NATS version, change `--version` in both commands and the version in this README together, after
 reading the chart's release notes.
+
+On AKS catalog-service also needs the Secret `photos-storage` in `rso` and `tenant-premium`
+([`terraform/README.md`](terraform/README.md)); its pods do not start without it.
 
 Then install the services and the web app from their own repositories (the services twice: in `rso` and, with
 `values-tenant-premium.yaml`, in `tenant-premium`) ([catalog-service](https://github.com/rso-auctions/catalog-service#kubernetes-helm), [auction-service](https://github.com/rso-auctions/auction-service#kubernetes-helm), [auction-web](https://github.com/rso-auctions/auction-web#kubernetes-helm)). The gateway routes `/` of every tenant host to the Service `auction-web` (`backends.web` in [`helm/edge/values.yaml`](helm/edge/values.yaml)); until it is installed, those paths answer `500`.

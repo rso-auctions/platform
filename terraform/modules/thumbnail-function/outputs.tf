@@ -14,6 +14,10 @@ output "app_settings" {
   sensitive   = true
 }
 
+output "app_settings_id" {
+  value = azapi_resource_action.app_settings.resource_id
+}
+
 output "storage_roles" {
   description = "What the function may do with the storage account."
   value       = toset([for role in azurerm_role_assignment.storage : role.role_definition_name])

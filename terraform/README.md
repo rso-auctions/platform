@@ -9,7 +9,7 @@ is not managed here.
 | --- | --- |
 | [`storage`](modules/storage) | storage account with the private containers `photos`, `photo-versions` and `function-packages` |
 | [`thumbnail-function`](modules/thumbnail-function) | function app on the Flex Consumption plan, its identity and roles, Application Insights, the Event Grid subscription for new photos |
-| [`content-safety`](modules/content-safety) | Azure AI Content Safety, for checking photos |
+| [`content-safety`](modules/content-safety) | Azure AI Content Safety, for checking photos (created, not used yet) |
 
 Applying takes two rounds. Event Grid checks the function's endpoint when it subscribes, so the code has to be there:
 
@@ -42,12 +42,14 @@ terraform apply
 ```shell
 for ns in rso tenant-premium; do
   terraform output -raw photos_connection_string | kubectl create secret generic photos-storage \
-    --from-file=connection-string=/dev/stdin -n $ns --context rso-cluster
+    --from-file=connection-string=/dev/stdin --dry-run=client -o yaml | kubectl apply -f - -n $ns --context rso-cluster
 done
+# after a change of the key, also restart the pods (in both namespaces):
+kubectl rollout restart deploy/catalog-service -n rso --context rso-cluster
 ```
 
 `terraform test` runs without Azure, against a mock of the provider. `terraform destroy` removes the resource group with
-all photos in it.
+all photos in it. After it, delete `photos.auto.tfvars` before applying again, then repeat both rounds and the Secret.
 
 **State** is a local file (`terraform.tfstate`) and holds keys in plain text, so it is not in Git. With more than one
 person it belongs in a storage container (backend `azurerm`), which also locks it.

@@ -14,9 +14,9 @@ Hkrati tečeta dva modela:
 | Podatki | lastna shema PostgreSQL (`tenant_avto`, …) v skupni bazi storitve | lastni bazi v svojem namespaceu |
 | Viri | skupni | lasten ResourceQuota (zgornja meja) in LimitRange |
 | Omrežje | preverjanja na gatewayu in v storitvah | dodatno NetworkPolicy: do storitev in baz pridejo samo podi istega namespacea in gateway |
-| Skupno vsem | Keycloak (en realm), NATS, gateway, spletna aplikacija | isto |
+| Skupno vsem | Keycloak (en realm), NATS, gateway, spletna aplikacija, shramba za fotografije s funkcijo | isto |
 
-Pool je poceni (en komplet podov za vse). Silo da premium hiši ločene podatke, ločene pode in jasno mejo za
+Pool je poceni (en komplet podov za vse). Silo da premium hiši ločeni bazi, ločene pode in jasno mejo za
 varnostni pregled. Njena poraba je omejena, zato ne more zasesti gruče na račun drugih.
 
 ## Pot najemnika skozi sistem
@@ -88,6 +88,10 @@ vsakem deployu na `main` posodobi tudi kopijo v `tenant-premium`, če ta namespa
 
 Quota je po pregledu zvišana na 1,75 GiB za requests in 3 GiB za limits. Pri vrednostih za AKS morata imeti hkrati
 prostor dva dodatna poda, ko se obe storitvi posodabljata ob istem času.
+
+**Fotografije niso v silu.** Vsi najemniki imajo isto shrambo, ločuje jih prvi del imena datoteke, ki ga storitev vzame
+iz hosta. Ključ v Secretu odpre celo shrambo, zato to ni tako močna ločitev kot pri bazah. Popolna bi bila s svojo
+shrambo za premium najemnika.
 
 **Odprto:** na AKS NetworkPolicy še ne velja, ker gruča nima omrežnega pogona za politike (README platform,
 Premium tenant; vklop je enkraten ukaz na gruči).
