@@ -8,7 +8,7 @@ Storitvi (Quarkus) bereta konfiguracijo iz več virov. Kasnejši vir povozi prej
 | --- | --- | --- |
 | `application.properties` | v sliki ([auction-service](https://github.com/rso-auctions/auction-service/blob/dev/src/main/resources/application.properties)) | nova gradnja |
 | profil (`%dev.`, `%test.`) | ista datoteka, samo v razvojnem načinu in testih | nova gradnja |
-| okoljske spremenljivke | v gruči glavni ConfigMap (`envFrom`) in Secreta z geslom baze in ključem shrambe za fotografije | ponovni zagon; pod ima v anotaciji kontrolno vsoto ConfigMapa, zato `helm upgrade` sam zamenja pode |
+| okoljske spremenljivke | v gruči glavni ConfigMap (`envFrom`) in Secreti z geslom baze, ključem shrambe in ključem za preverjanje fotografij | ponovni zagon; pod ima v anotaciji kontrolno vsoto ConfigMapa, zato `helm upgrade` sam zamenja pode |
 | datoteka s pravili | v gruči ConfigMap `auction-service-rules`, priklopljen kot mapa | **brez ponovnega zagona**, v približno 1–1,5 minute |
 
 Okolja se razlikujejo samo po vrednostih Helm (`values-dev.yaml` za kind, `values-prod.yaml` za AKS,

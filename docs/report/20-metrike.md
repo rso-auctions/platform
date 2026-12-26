@@ -27,9 +27,10 @@ premium najemnika, ni treba nastaviti ničesar.
 | `auction_active`, `auction_live_streams` | dražbe v teku in odprti tokovi cene v živo |
 | `auction_events_unpublished` | dogodki, ki še čakajo na NATS |
 | `catalog_auction_events_total` | kaj je katalog naredil s prejetimi dogodki |
+| `catalog_photo_checks_total` | izidi samodejnega pregleda fotografij: brez najdb, opozorilo, ni pregledana ([9](09-zunanji-api.md)) |
 | `jvm_*`, `agroal_*` | pomnilnik, čiščenje pomnilnika, povezave do baze (iz Quarkusa) |
 
-Poslovne metrike imajo oznako `tenant`, zato lahko na plošči izberemo samo enega najemnika. Identifikatorja dražbe
+Metrike dražb imajo oznako `tenant`, zato lahko na plošči izberemo samo enega najemnika. Identifikatorja dražbe
 ali uporabnika v oznakah ni: vsaka vrednost oznake je v Prometheusu nova časovna vrsta, teh pa bi bilo hitro na tisoče.
 
 ## Kako so metrike izboljšale aplikacijo

@@ -44,8 +44,6 @@ for ns in rso tenant-premium; do
   terraform output -raw photos_connection_string | kubectl create secret generic photos-storage \
     --from-file=connection-string=/dev/stdin --dry-run=client -o yaml | kubectl apply -f - -n $ns --context rso-cluster
 done
-# after a change of the key, also restart the pods (in both namespaces):
-kubectl rollout restart deploy/catalog-service -n rso --context rso-cluster
 ```
 
 The same with the address and the key of Content Safety. Without this Secret the pods run, photos are just not checked:
@@ -58,8 +56,15 @@ for ns in rso tenant-premium; do
 done
 ```
 
+Pods read both Secrets only when they start. After creating or changing one, restart catalog-service:
+
+```shell
+for ns in rso tenant-premium; do kubectl rollout restart deploy/catalog-service -n $ns --context rso-cluster; done
+```
+
 `terraform test` runs without Azure, against a mock of the provider. `terraform destroy` removes the resource group with
-all photos in it. After it, delete `photos.auto.tfvars` before applying again, then repeat both rounds and the Secret.
+all photos in it. After it, delete `photos.auto.tfvars` before applying again, then repeat both rounds and both
+Secrets.
 
 **State** is a local file (`terraform.tfstate`) and holds keys in plain text, so it is not in Git. With more than one
 person it belongs in a storage container (backend `azurerm`), which also locks it.

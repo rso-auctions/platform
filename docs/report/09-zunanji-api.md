@@ -39,10 +39,10 @@ sequenceDiagram
 
 | Izid | Kaj piše |
 | --- | --- |
-| nič spornega | »Samodejni pregled na fotografiji ni našel spornega.« |
-| nekaj najdenega | »Samodejni pregled opozarja: nasilje. Dobro si oglejte fotografijo.« |
-| še poteka | »Samodejni pregled fotografije še poteka. Osvežite seznam čez nekaj sekund.« |
-| ni uspelo | »Fotografija ni bila samodejno pregledana.« |
+| ni našel ničesar spornega | »Samodejni pregled na fotografiji ni našel spornega.« |
+| našel je nekaj spornega | »Samodejni pregled opozarja: nasilje. Dobro si oglejte fotografijo.« |
+| pregled še poteka | »Samodejni pregled fotografije še poteka. Osvežite seznam čez nekaj sekund.« |
+| pregled ni uspel | »Fotografija ni bila samodejno pregledana.« |
 
 Prodajalec izida ne vidi, da se mu ne bi zdel kot odločitev.
 
@@ -63,8 +63,8 @@ sploh ni nastavljena.
 sporočila in porabnika za podatek, ki ga nihče ne pogreša.
 
 **Izid ne moti moderatorja.** Moderatorjeva odločitev velja za različico predmeta, ki jo ima na zaslonu. Če bi izid
-zvišal številko različice, bi odločitev propadla z opozorilom, da se je predmet spremenil. Zato se zapiše mimo nje, in
-samo, če predmet še čaka na pregled z isto fotografijo.
+zvišal številko različice, bi odločitev propadla z opozorilom, da se je predmet spremenil. Zato izid
+shranimo brez spremembe številke, in to samo, če predmet še čaka na pregled z isto fotografijo.
 
 ## Zasebnost in ključ
 
@@ -88,14 +88,14 @@ samo, če predmet še čaka na pregled z isto fotografijo.
 
 **Avtomatski testi** (`PhotoCheckTest`) gredo od oddaje predmeta do čakalne vrste moderatorja. Content Safety nadomesti
 majhen strežnik, ki odgovarja v isti obliki. Preverijo vse štiri izide, ponovitev po odgovoru 429, zavrnjeno zahtevo brez
-ponovitve, čakanje na fotografijo in to, da nova fotografija nima izida prejšnje.
+ponovitve, čakanje na fotografijo in to, da se izid prejšnje fotografije ne prenese na novo.
 
 **S pravo storitvijo** smo 26. 12. 2026 v Docker Compose pognali celotno pot, od nalaganja fotografije do ponudbe:
 
 | Poskus | Izid |
 | --- | --- |
 | pravi ključ, neškodljiva slika | »nič spornega«; sam klic je trajal 0,4 do 0,7 s |
-| napačen ključ (odgovor 401) | predmet normalno v pregledu in odobren, fotografija označena kot nepregledana |
+| napačen ključ (odgovor 401) | predmet je šel v pregled in bil odobren kot običajno, fotografija je označena kot nepregledana |
 
 **Demo.** V Compose sta potrebni spremenljivki `CONTENT_SAFETY_ENDPOINT` in `CONTENT_SAFETY_KEY` (README platform). Kot
 `avto-prodajalec` dodaj predmet s fotografijo in ga oddaj, kot `avto-moderator` odpri »Pregled predmetov«.

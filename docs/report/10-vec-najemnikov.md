@@ -14,7 +14,7 @@ Hkrati tečeta dva modela:
 | Podatki | lastna shema PostgreSQL (`tenant_avto`, …) v skupni bazi storitve | lastni bazi v svojem namespaceu |
 | Viri | skupni | lasten ResourceQuota (zgornja meja) in LimitRange |
 | Omrežje | preverjanja na gatewayu in v storitvah | dodatno NetworkPolicy: do storitev in baz pridejo samo podi istega namespacea in gateway |
-| Skupno vsem | Keycloak (en realm), NATS, gateway, spletna aplikacija, shramba za fotografije s funkcijo | isto |
+| Skupno vsem | Keycloak (en realm), NATS, gateway, spletna aplikacija, shramba za fotografije s funkcijo, preverjanje fotografij (Content Safety) | isto |
 
 Pool je poceni (en komplet podov za vse). Silo da premium hiši ločeni bazi, ločene pode in jasno mejo za
 varnostni pregled. Njena poraba je omejena, zato ne more zasesti gruče na račun drugih.
@@ -40,7 +40,7 @@ varnostni pregled. Njena poraba je omejena, zato ne more zasesti gruče na raču
      odpove in nikoli ne pade v skupno shemo;
    - `TenantSchemaMigrator` ob zagonu ustvari shemo vsakega najemnika in nanjo izvede Liquibase, pod advisory lockom,
      da se lahko hkrati zažene več podov;
-   - `TenantScope` nastavi najemnika za kodo zunaj zahteve HTTP (klici gRPC, porabniki NATS).
+   - `TenantScope` nastavi najemnika za kodo zunaj zahteve HTTP (klici gRPC, porabniki NATS, preverjanje fotografij v ozadju).
 5. **gRPC.** auction-service pošlje najemnika v metapodatku `x-tenant-id`. catalog-service ga preveri z enakim
    pravilom kot REST.
 6. **NATS.** Najemnik je v subjectu (`auction.<najemnik>.…`) in v vsebini dogodka. Porabnik v catalog-service

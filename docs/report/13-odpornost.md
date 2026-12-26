@@ -45,6 +45,9 @@ Dodatno:
 Nastavitve odpornosti se lahko spremenijo brez nove gradnje prek MicroProfile Config, npr.
 `si.fri.rso.auctions.auction.clients.catalog.CatalogClient/getItemForAuction/CircuitBreaker/delay=30000`.
 
+Ponovne poskuse ima tudi klic zunanje storitve za preverjanje fotografij. Ta teče v ozadju, zato ob izpadu nihče ne čaka
+in ničesar ne zavrne ([9](09-zunanji-api.md)).
+
 ## Kako se preveri
 
 **Avtomatski testi** (auction-service, `./mvnw test`). V testih teče lažni catalog-service v lastnem gRPC strežniku
