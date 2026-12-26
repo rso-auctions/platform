@@ -27,3 +27,7 @@ output "connection_string" {
   value     = azurerm_storage_account.this.primary_connection_string
   sensitive = true
 }
+
+output "allows_public_containers" {
+  value = azurerm_storage_account.this.allow_nested_items_to_be_public
+}

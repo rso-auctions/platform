@@ -60,6 +60,10 @@ resource "azurerm_function_app_flex_consumption" "this" {
   }
 
   app_settings = {
+    # The provider writes a connection string without a key here, and the host would take it before the identity
+    # (hashicorp/terraform-provider-azurerm#33211). It also hides the empty value again when reading, so every plan
+    # shows this one setting as added.
+    AzureWebJobsStorage              = ""
     AzureWebJobsStorage__accountName = var.storage_account_name
     PhotosStorage__blobServiceUri    = var.blob_endpoint
     PhotosStorage__queueServiceUri   = var.queue_endpoint
@@ -72,8 +76,8 @@ resource "azurerm_function_app_flex_consumption" "this" {
   tags = var.tags
 }
 
-# Blob Data Owner is what the trigger asks for (it keeps leases and records of processed files); queues hold the
-# photos that failed five times.
+# Blob Data Owner is what the trigger asks for (it keeps leases and records of processed files). Every new photo waits
+# in a queue of the host first, and those that failed five times end in another one.
 resource "azurerm_role_assignment" "storage" {
   for_each = toset(["Storage Blob Data Owner", "Storage Queue Data Contributor"])
 
@@ -92,11 +96,12 @@ resource "azurerm_eventgrid_system_topic" "storage" {
   tags                = var.tags
 }
 
-# The key exists only after the host has started with the deployed function.
+# The key exists only after the host has started with the deployed function. By name, not through the resource: a
+# pending change of the app would otherwise put off reading the key and renew the subscription on every apply.
 data "azurerm_function_app_host_keys" "this" {
   count = var.deployed ? 1 : 0
 
-  name                = azurerm_function_app_flex_consumption.this.name
+  name                = var.name
   resource_group_name = var.resource_group_name
 }
 
@@ -120,6 +125,13 @@ resource "azurerm_eventgrid_system_topic_event_subscription" "new_photo" {
       "?functionName=Host.Functions.createThumbnails",
       "&code=${data.azurerm_function_app_host_keys.this[0].blobs_extension_key}",
     ])
+  }
+
+  lifecycle {
+    precondition {
+      condition     = data.azurerm_function_app_host_keys.this[0].blobs_extension_key != ""
+      error_message = "The function app has no key for blob events yet. Deploy the code of thumbnail-function first."
+    }
   }
 
   depends_on = [azurerm_role_assignment.storage]

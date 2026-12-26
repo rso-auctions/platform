@@ -19,14 +19,22 @@ export ARM_SUBSCRIPTION_ID=$(az account show --query id -o tsv)
 terraform init
 terraform plan -out photos.tfplan
 terraform apply photos.tfplan
+# wait about 10 minutes until the function's roles take effect, then
 # deploy the code of thumbnail-function to the app named by: terraform output -raw thumbnail_function_name
-terraform apply -var thumbnail_function_deployed=true
+echo 'thumbnail_function_deployed = true' > photos.auto.tfvars
+terraform apply
 ```
 
-Keep that variable `true` from then on; without it the next apply removes the subscription.
+- `plan` already registers the services listed in [`versions.tf`](versions.tf) in the subscription.
+- If the deployment answers 403, the roles have not taken effect yet: try again later.
+- Keep `photos.auto.tfvars` (not in Git): without it the next apply removes the subscription.
+- Give catalog-service the connection string only after the second apply. Event Grid does not report earlier uploads,
+  so photos from before would stay without sizes.
+- Every later plan shows the app setting `AzureWebJobsStorage` as added. This is a known fault of the provider
+  ([#33211](https://github.com/hashicorp/terraform-provider-azurerm/issues/33211)) and does no harm.
 
 `terraform test` runs without Azure, against a mock of the provider. `terraform destroy` removes the resource group with
 all photos in it.
 
 **State** is a local file (`terraform.tfstate`) and holds keys in plain text, so it is not in Git. With more than one
-person it belongs into a storage container (backend `azurerm`), which also locks it.
+person it belongs in a storage container (backend `azurerm`), which also locks it.

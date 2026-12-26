@@ -20,24 +20,25 @@ Moduli se med seboj ne poznajo. Glavna datoteka jih poveže: naslov shrambe, ki 
 - **Brez ključev v nastavitvah funkcije.** Funkcija se v shrambo prijavi s svojo identiteto (managed identity),
   Terraform ji dodeli vlogi za datoteke in vrste.
 - **Zgornja meja stroška.** Največ 5 instanc funkcije, največ 0,5 GB dnevnikov na dan, brezplačni nivo Content Safety.
-- **Nič ne more postati javno.** Shramba prepove javne vsebnike, ker izvirniki vsebujejo kraj posnetka.
-- **Naročnina samo na izvirnike.** Če bi Event Grid javljal tudi izdelane slike, bi funkcija sprožala samo sebe.
+- **Vsebniki ne morejo postati javni.** Shramba to prepove, ker izvirniki lahko vsebujejo kraj posnetka.
+- **Naročnina samo na izvirnike.** Če bi Event Grid javljal tudi izdelane slike, bi funkcija sprožala sama sebe.
 
 ## Potek
 
 1. `terraform plan` pokaže, kaj se bo spremenilo.
 2. `terraform apply` ustvari vire.
-3. V funkcijo se naloži koda.
+3. Ko pravice funkcije začnejo veljati (do 10 minut), se vanjo naloži koda.
 4. Drugi `terraform apply`, zdaj s `thumbnail_function_deployed=true`, doda naročnino Event Grid. Ta ob prijavi
    preveri, ali se funkcija odzove, zato koda takrat že mora biti tam.
 
 ## Kako se preveri
 
 `terraform validate` preveri zapis. `terraform test` z nadomestkom ponudnika, torej brez Azure, preveri, da naročnine
-pred kodo ni, da velja samo za izvirnike in da Terraform zavrne regijo brez preverjanja slik.
+pred kodo ni, da velja samo za izvirnike in kliče pravo funkcijo, da ima funkcija natanko dve vlogi in nobenega ključa
+shrambe ter da Terraform zavrne regijo brez preverjanja slik.
 
 ## Omejitve
 
 - V Azure še ni izveden noben `plan` ali `apply`.
 - Gruča AKS je bila ustvarjena ročno in je Terraform ne upravlja.
-- Stanje je lokalna datoteka. Za delo v skupini bi moralo biti v skupni shrambi z zaklepanjem.
+- Stanje je lokalna datoteka in vsebuje ključe v berljivi obliki, zato ni v Gitu. Za delo v skupini bi moralo biti v skupni shrambi z zaklepanjem.
