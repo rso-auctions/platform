@@ -3,12 +3,13 @@
 # changes only if the gateway's Service is deleted (then change it here and in keycloak-aks.yaml).
 #
 # With a domain: baseDomain auctions.<domain> (DNS records auctions.<domain> and *.auctions.<domain> to the IP),
-# issuer letsEncrypt (DNS-01 on Cloudflare; the token Secret is created by hand, README) and hstsMaxAge 31536000.
+# issuer letsEncrypt (DNS-01 on Cloudflare; the token Secret is created by hand, README) and hstsMaxAge 31536000. The
+# address also goes into keycloak-aks.yaml and into the running realm (aks/web-addresses.sh).
 baseDomain: auctions.9-160-150-43.sslip.io
 tls:
   enabled: true
   issuer: selfSigned
-  # No HSTS with a certificate browsers do not trust: they would then refuse the page without a way around it.
+  # The address and the CA are temporary; a browser that trusts the CA would remember HSTS for a year.
   hstsMaxAge: 0
 proxy:
   service:

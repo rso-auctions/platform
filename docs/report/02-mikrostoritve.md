@@ -108,7 +108,7 @@ Baze in NATS so **StatefulSet** z diskom, ki preživi zamenjavo poda.
 
 **Kje je to že teklo.** Na lokalni gruči kind so 16. 12. 2026 tekli gateway, Keycloak in premium kopiji obeh storitev z
 bazama ([10](10-vec-najemnikov.md)). Na AKS je od 26. 12. 2026 nameščena
-celotna aplikacija ([8](08-oblak.md)).
+celotna aplikacija, razen fotografij ([8](08-oblak.md)).
 
 ## Razvojno okolje
 

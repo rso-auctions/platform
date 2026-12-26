@@ -136,4 +136,5 @@ vloge, odjemalca in pravila za gesla. Preverjanje na gatewayu je v poglavju [23]
 - Keycloak teče v eni repliki. Med njegovim ponovnim zagonom se nihče ne more na novo prijaviti, prijavljenim pa
   se žeton ne osveži. Seje so v bazi, zato ponovni zagon nikogar ne odjavi.
 - Uporabnike ustvari skrbnik, samostojne registracije ni. Hiša mora vedeti, kdo licitira.
-- Sprememba datoteke realma velja za novo namestitev. V obstoječi jo je treba narediti še v konzoli.
+- Sprememba datoteke realma velja za novo namestitev. V obstoječi jo je treba narediti še v konzoli ali
+  z ukazom `kcadm.sh`.

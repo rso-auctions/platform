@@ -47,8 +47,8 @@ Odjemalec tako ne more ponarediti najemnika, svojega IP-ja ali naslova, iz kater
 - **Port 80:** samo preusmeri na isti URL na HTTPS (`301`,
   [`route-https-redirect.yaml`](https://github.com/rso-auctions/platform/blob/dev/helm/edge/templates/route-https-redirect.yaml)).
 - **HSTS (na AKS z domeno):** vsak odgovor na HTTPS ima `Strict-Transport-Security` (eno leto, s poddomenami). Brskalnik
-  nato tudi prve zahteve ne pošlje več po HTTP. Do takrat je izklopljen, ker si brskalnik glavo zapomni za skupna imena
-  `sslip.io`.
+  nato tudi prve zahteve ne pošlje več po HTTP. Do takrat je izklopljen, ker sta naslov in CA začasna, brskalnik, ki
+  mu CA zaupa, pa bi si ga zapomnil za eno leto.
 - **URL-ji za nazaj:** Envoy postavi `X-Forwarded-Proto: https`, zato Keycloak in storitve gradijo URL-je s `https`
   (izdajatelj žetona, glava `Location`).
 
@@ -131,7 +131,7 @@ Keycloak z realmom. Preverjeno:
 
 Na Docker Compose (z obema storitvama in demo uporabniki) isti primeri za žetone vrnejo enake odgovore.
 
-Na AKS gateway teče na začasnem naslovu iz svojega IP-ja (poglavje [8](08-oblak.md)).
+Na AKS gateway teče na začasnem naslovu, ki je sestavljen iz njegovega IP-ja (poglavje [8](08-oblak.md)).
 
-**Odprto:** domena. Ko bo, se `baseDomain` in izdajatelj zamenjata v `values/edge-aks.yaml`, cert-manager pa izda
-certifikat Let's Encrypt.
+**Odprto:** domena. Ko bo, se `baseDomain` in izdajatelj zamenjata v `values/edge-aks.yaml`, naslov Keycloaka v
+`values/keycloak-aks.yaml` in v obstoječem realmu, cert-manager pa izda certifikat Let's Encrypt.

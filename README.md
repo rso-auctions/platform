@@ -11,7 +11,7 @@ system also runs on one machine with Docker Compose ([`compose/`](compose), see 
 | Envoy Gateway 1.10 (Gateway API) | official chart `oci://docker.io/envoyproxy/gateway-helm` 1.10.0, and [`helm/edge`](helm/edge) | `envoy-gateway` in namespace `envoy-gateway-system` ([`values/envoy-gateway.yaml`](values/envoy-gateway.yaml)); `edge` ([`values/edge.yaml`](values/edge.yaml) with [`edge-kind.yaml`](values/edge-kind.yaml) or [`edge-aks.yaml`](values/edge-aks.yaml)) |
 | Prometheus 3.17, Grafana 13.4 | official charts `prometheus-community/prometheus` 31.3.1, `grafana-community/grafana` 15.5.4 | `prometheus`, `grafana` in namespace `monitoring` ([`values/prometheus.yaml`](values/prometheus.yaml), [`values/grafana.yaml`](values/grafana.yaml)) |
 | Loki 3.7, Alloy 1.23 | official charts `grafana-community/loki` 22.6.1, `grafana/alloy` 1.17.0 | `loki`, `alloy` in namespace `monitoring` ([`values/loki.yaml`](values/loki.yaml), [`values/alloy.yaml`](values/alloy.yaml)) |
-| Keycloak 26.8 | [`helm/keycloak`](helm/keycloak) | `keycloak` ([`values/keycloak.yaml`](values/keycloak.yaml), on kind with [`keycloak-kind.yaml`](values/keycloak-kind.yaml)) with its database `keycloak-db` ([`values/keycloak-db.yaml`](values/keycloak-db.yaml), `postgres` chart) |
+| Keycloak 26.8 | [`helm/keycloak`](helm/keycloak) | `keycloak` ([`values/keycloak.yaml`](values/keycloak.yaml), with [`keycloak-kind.yaml`](values/keycloak-kind.yaml) or [`keycloak-aks.yaml`](values/keycloak-aks.yaml)) with its database `keycloak-db` ([`values/keycloak-db.yaml`](values/keycloak-db.yaml), `postgres` chart) |
 
 Every service has its own database (database per service): one release of the `postgres` chart per service, in the
 same namespace as the service (`rso`).
@@ -205,14 +205,15 @@ A release named `keycloak` creates:
 **Addresses of the app** (`realm.web.*`: redirect URIs, web origins, post-logout redirects of the client
 `auction-web`). [`values/keycloak.yaml`](values/keycloak.yaml) allows the Angular dev server
 (`http://localhost:4200`); [`values/keycloak-kind.yaml`](values/keycloak-kind.yaml) adds the tenant hosts of the
-kind gateway (`http://<tenant>.auctions.127-0-0-1.sslip.io`), one entry per tenant, because Keycloak allows no
+kind gateway (`https://<tenant>.auctions.127-0-0-1.sslip.io`), one entry per tenant, because Keycloak allows no
 wildcard in the host name. A new tenant needs its entries there as well as in `values/edge.yaml`.
 [`values/keycloak-aks.yaml`](values/keycloak-aks.yaml) does the same for AKS, without the dev server.
 
 **The realm file is imported only if the realm does not exist yet.** A later change of the file (or of
 `realm.web.*` in the values) restarts the pod but does not change the existing realm; change it in the admin
 console as well (Clients → `auction-web` → Valid redirect URIs, Valid post logout redirect URIs, Web origins), or,
-on a development cluster, start over (below).
+on a development cluster, start over (below). On AKS, where the console is not reachable (below),
+[`aks/web-addresses.sh`](aks/web-addresses.sh) writes the addresses from `values/keycloak-aks.yaml` into the realm.
 
 **Address.** On kind `hostname` is empty: the token issuer follows the request, i.e. the public
 address the gateway passes on (`X-Forwarded-Host`, `X-Forwarded-Proto`; on kind
@@ -230,8 +231,9 @@ brute-force protection, stay reachable only through a port-forward) and redirect
 
 - inside the cluster any pod could call Keycloak with its own `X-Forwarded-*` headers; limiting who may reach it
   (NetworkPolicy, see NATS) or `KC_PROXY_TRUSTED_ADDRESSES` for the gateway's pods closes that;
-- once `hostname` is set, the admin console redirects to the public host; for a port-forward, set
-  `KC_HOSTNAME_ADMIN` to the local URL or use the CLI below.
+- where `hostname` is set (AKS), the admin console does not work: it redirects to the public host, and the gateway
+  answers `404` there. Use the CLI below; Keycloak's setting for a separate console address (`KC_HOSTNAME_ADMIN`) is
+  not in the chart yet.
 
 **Limits.**
 
@@ -243,7 +245,8 @@ brute-force protection, stay reachable only through a port-forward) and redirect
   at every start, which adds a few seconds (about 3 on kind) and needs a writable root filesystem.
 - Memory: request 768 MiB, limit 1 GiB, heap up to half of the limit.
 
-**Administration** through a port-forward (admin console at <http://localhost:8080/auth/admin/>):
+**Administration** through a port-forward (admin console at <http://localhost:8080/auth/admin/>, only without
+`hostname`, so not on AKS):
 
 ```shell
 kubectl port-forward -n rso svc/keycloak 8080:8080
@@ -295,7 +298,7 @@ entry point itself, and the controller turns it into Envoy proxy pods and a Serv
 | GatewayClass `rso-auctions` | Envoy Gateway as the controller, with the proxy settings below |
 | EnvoyProxy `edge-proxy` | one Envoy pod (64 MiB request, 256 MiB limit); its Service is a `LoadBalancer` with a public IP on AKS and `ClusterIP` on kind |
 | Gateway `edge` | listeners for all hosts, routes only from the namespace `rso`: HTTPS on 443 (certificate below) and HTTP on 80, which only redirects to HTTPS; with `tls.enabled: false` everything on HTTP |
-| Certificate `edge-tls` (cert-manager) | one certificate for `<baseDomain>` and `*.<baseDomain>`: on kind from a CA of its own (`edge-ca`), on AKS from Let's Encrypt (DNS-01 on Cloudflare) |
+| Certificate `edge-tls` (cert-manager) | one certificate for `<baseDomain>` and `*.<baseDomain>`: from a CA of its own (`edge-ca`) on kind and, until the domain exists, on AKS; with the domain from Let's Encrypt (DNS-01 on Cloudflare) |
 | HTTPRoute `https-redirect` | port 80: `301` to the same URL on `https` |
 | HTTPRoute `keycloak` | `<baseDomain>/auth/realms/rso-auctions/…` and `/auth/resources/…` → Keycloak |
 | HTTPRoute `tenant-<tenant>` | `<tenant>.<baseDomain>/catalog/…` → catalog-service, `/auction/…` → auction-service, with `X-Tenant-Id: <tenant>`; Quarkus' own endpoints (`/catalog/q/…`, `/auction/q/…`) only for OpenAPI and Swagger UI; everything else (`/`, `/racun`, …) → auction-web, the Angular app |
@@ -321,7 +324,7 @@ emails) from the `X-Forwarded-*` headers, so the route sets `X-Forwarded-Host` t
 **Headers only the gateway sets.** Envoy passes most request headers on as the client sent them, so the
 ClientTrafficPolicy removes `Forwarded`, `X-Forwarded-For/-Host/-Port/-Prefix/-Proto/-Server`, `X-Real-IP` and
 `X-Tenant-Id` from every request first; a client can then neither change Keycloak's URLs nor fake its IP or tenant.
-Once Keycloak has its fixed public URL (`hostname`, with HTTPS), it no longer depends on these headers for its URLs.
+On AKS, where Keycloak has a fixed public URL (`hostname`), it does not depend on these headers for its URLs.
 
 **Quarkus endpoints.** Under `/<service>/q/` only `openapi` and `swagger-ui` are public
 (`backends.publicQuarkusEndpoints`); health and anything added later get `404` from the gateway. The Kubernetes
@@ -353,16 +356,17 @@ certificate comes from (`tls.issuer`):
   (for `curl --cacert edge-ca.crt`, or add it to the system keychain).
 - **AKS, for now**: also a CA of its own, because Let's Encrypt needs the domain. Get its certificate as on kind, with
   `--context rso-cluster`.
-- **AKS with the domain**: Let's Encrypt (`letsEncrypt`) with the DNS-01 challenge on Cloudflare, the only challenge that gives a
-  wildcard certificate. It needs a Cloudflare API token with Zone → DNS → Edit and Zone → Zone → Read, only for this
+- **AKS with the domain**: Let's Encrypt (`letsEncrypt`) with the DNS-01 challenge on Cloudflare, the only challenge
+  that gives a wildcard certificate. The new address also goes into `values/keycloak-aks.yaml` and, with
+  `aks/web-addresses.sh`, into the running realm; otherwise the gateway refuses every token. The certificate needs a Cloudflare API token with Zone → DNS → Edit and Zone → Zone → Read, only for this
   zone, in a Secret created by hand before the chart (never in this repository):
   `kubectl create secret generic cloudflare-api-token -n rso --from-literal=api-token=<token> --context rso-cluster`.
   For the first try, use Let's Encrypt's staging server (`--set tls.letsEncrypt.server=https://acme-staging-v02.api.letsencrypt.org/directory`):
   the production one allows only a few failed attempts per hour. Once the staging certificate is issued, install
   again without it (delete the Secret `edge-tls` so a production certificate is issued at once).
-- **HSTS** (`tls.hstsMaxAge`, one year once AKS has the domain): every answer on HTTPS tells the browser to use only HTTPS for the
-  domain and its subdomains, so even the first plain-HTTP request is avoided next time. Off until then (a browser would
-  remember it for the shared `sslip.io` names).
+- **HSTS** (`tls.hstsMaxAge`, one year once AKS has the domain): every answer on HTTPS tells the browser to use only
+  HTTPS for the domain and its subdomains, so even the first plain-HTTP request is avoided next time. Off until then,
+  on kind too: the address and the CA are temporary, and a browser that trusts the CA would remember it for a year.
 
 **Access tokens on the gateway.** Every tenant route has a SecurityPolicy. A request without a token passes: the
 catalog, the auctions and the web app are public, and the services decide which endpoints need a signed-in user and
@@ -474,7 +478,7 @@ docker compose -f compose/compose.yaml up -d --build --wait
 The first start takes a minute or two (Keycloak imports the realm). Users are created in the admin console (Users →
 Add user, attribute `tenant` set to `avto` or `tech`, then Credentials), as in the cluster, or by the demo data below.
 
-**Demo data** (this machine only; nothing of it reaches the cluster). With the stack running:
+**Demo data** (this machine only; the cluster has its own users, see Deploying). With the stack running:
 
 ```shell
 docker compose -f compose/compose.yaml --profile demo up demo-users demo-items
@@ -716,13 +720,23 @@ helm upgrade --install grafana grafana-community/grafana --version 15.5.4 -f val
   --set-file dashboards.rso.logs.json=monitoring/dashboards/logs.json --kube-context rso-cluster -n monitoring --wait
 ```
 
-A new cluster gets another public IP. Install `envoy-gateway`, `cert-manager` and `edge` first, read the IP with
-`kubectl get gateway edge -n rso --context rso-cluster`, put it into `values/edge-aks.yaml` and
-`values/keycloak-aks.yaml`, then install `edge` again and Keycloak for the first time.
+A new cluster gets another public IP. Install `envoy-gateway`, `cert-manager` and `edge` (with `--create-namespace`)
+first, read the IP with `kubectl get gateway edge -n rso --context rso-cluster`, write it with hyphens into
+`values/edge-aks.yaml` and `values/keycloak-aks.yaml`, then run the whole block above in order.
+
+**Demo users and a check of the whole path on AKS:**
+
+```shell
+aks/demo-users.sh                    # the users of Compose and two of premium, with a random password
+python3 aks/check_path.py avto       # sign-in, item, review, auction and bid through the public address; also: premium
+# the password, for signing in by hand:
+kubectl get secret demo-users -n rso --context rso-cluster -o jsonpath='{.data.password}' | base64 -d; echo
+```
 
 **Starting and stopping.** The cluster costs credit while it runs, so it is stopped when nobody needs it. Data, the
 public IP and all installed releases stay; after a start everything comes back by itself, without installing again.
-The disks, the IP and the load balancer are billed also while it is stopped.
+The disks and the public IPs are billed also while it is stopped. After a stop, Microsoft advises waiting 15 to 30
+minutes before the next start.
 
 ```shell
 az aks start -g rso-rg -n rso-cluster   # about 5 minutes
