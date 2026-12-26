@@ -13,8 +13,8 @@ Storitvi (Quarkus) bereta konfiguracijo iz več virov. Kasnejši vir povozi prej
 
 Okolja se razlikujejo samo po vrednostih Helm (`values-dev.yaml` za kind, `values-prod.yaml` za AKS,
 `values-tenant-premium.yaml` za premium najemnika). Slika je povsod ista. Gesla niso v repozitoriju: v gruči so v
-Secretih. Tiste z gesli baz ustvari platform, `photos-storage` s ključem shrambe pa se ustvari ročno iz izpisa
-Terraforma. Po spremembi Secreta je treba pode zagnati znova.
+Secretih. Tiste z gesli baz ustvari platform, `photos-storage` s ključem shrambe in `content-safety` s ključem za
+preverjanje fotografij pa se ustvarita ročno iz izpisa Terraforma. Po spremembi Secreta je treba pode zagnati znova.
 
 Vsi parametri so v tabeli v README storitve, z namenom, privzeto vrednostjo in časom, ko se lahko spremenijo
 ([auction-service, Configuration](https://github.com/rso-auctions/auction-service#configuration),

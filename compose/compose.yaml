@@ -149,6 +149,9 @@ services:
       QUARKUS_DATASOURCE_USERNAME: catalog
       QUARKUS_DATASOURCE_PASSWORD: catalog
       RSO_PHOTOS_CONNECTION_STRING: *photos
+      # Azure AI Content Safety has no emulator. Without these two variables photos of submitted items stay unchecked.
+      RSO_PHOTO_CHECK_ENDPOINT: ${CONTENT_SAFETY_ENDPOINT:-}
+      RSO_PHOTO_CHECK_KEY: ${CONTENT_SAFETY_KEY:-}
       # Keycloak inside the network; it announces its public address as the token issuer (KC_HOSTNAME).
       QUARKUS_OIDC_AUTH_SERVER_URL: http://keycloak:8080/auth/realms/rso-auctions
       # Memory as in the cluster (the services' Helm values): 512 MiB, half of it heap (read by run-java.sh).

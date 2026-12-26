@@ -475,6 +475,10 @@ export GITHUB_TOKEN=$(gh auth token)
 docker compose -f compose/compose.yaml up -d --build --wait
 ```
 
+Everything works without Azure, only photos of submitted items are then not checked. To check them, set
+`CONTENT_SAFETY_ENDPOINT` and `CONTENT_SAFETY_KEY` in the shell before `up` (from `terraform output`,
+[`terraform/README.md`](terraform/README.md)).
+
 The first start takes a minute or two (Keycloak imports the realm). Users are created in the admin console (Users →
 Add user, attribute `tenant` set to `avto` or `tech`, then Credentials), as in the cluster, or by the demo data below.
 
@@ -748,7 +752,8 @@ To move to a newer NATS version, change `--version` in both commands and the ver
 reading the chart's release notes.
 
 On AKS catalog-service also needs the Secret `photos-storage` in `rso` and `tenant-premium`
-([`terraform/README.md`](terraform/README.md)); its pods do not start without it.
+([`terraform/README.md`](terraform/README.md)); its pods do not start without it. The Secret `content-safety`,
+described there too, is optional.
 
 Then install the services and the web app from their own repositories (the services twice: in `rso` and, with
 `values-tenant-premium.yaml`, in `tenant-premium`) ([catalog-service](https://github.com/rso-auctions/catalog-service#kubernetes-helm), [auction-service](https://github.com/rso-auctions/auction-service#kubernetes-helm), [auction-web](https://github.com/rso-auctions/auction-web#kubernetes-helm)). The gateway routes `/` of every tenant host to the Service `auction-web` (`backends.web` in [`helm/edge/values.yaml`](helm/edge/values.yaml)); until it is installed, those paths answer `500`.

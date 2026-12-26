@@ -9,7 +9,7 @@ is not managed here.
 | --- | --- |
 | [`storage`](modules/storage) | storage account with the private containers `photos`, `photo-versions` and `function-packages` |
 | [`thumbnail-function`](modules/thumbnail-function) | function app on the Flex Consumption plan, its identity and roles, Application Insights, the Event Grid subscription for new photos |
-| [`content-safety`](modules/content-safety) | Azure AI Content Safety, for checking photos (created, not used yet) |
+| [`content-safety`](modules/content-safety) | Azure AI Content Safety, for checking photos of submitted items |
 
 Applying takes two rounds. Event Grid checks the function's endpoint when it subscribes, so the code has to be there:
 
@@ -46,6 +46,16 @@ for ns in rso tenant-premium; do
 done
 # after a change of the key, also restart the pods (in both namespaces):
 kubectl rollout restart deploy/catalog-service -n rso --context rso-cluster
+```
+
+The same with the address and the key of Content Safety. Without this Secret the pods run, photos are just not checked:
+
+```shell
+for ns in rso tenant-premium; do
+  kubectl create secret generic content-safety --dry-run=client -o yaml \
+    --from-literal=endpoint="$(terraform output -raw content_safety_endpoint)" \
+    --from-file=key=<(terraform output -raw content_safety_key) | kubectl apply -f - -n $ns --context rso-cluster
+done
 ```
 
 `terraform test` runs without Azure, against a mock of the provider. `terraform destroy` removes the resource group with

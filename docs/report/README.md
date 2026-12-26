@@ -14,6 +14,7 @@ preveri.
 | 6 CI/CD | [06-ci-cd.md](06-ci-cd.md) | narejeno |
 | 7 Helm | [07-helm.md](07-helm.md) | narejeno |
 | 8 Namestitev v oblak | [08-oblak.md](08-oblak.md) | narejeno (domena še sledi) |
+| 9 Zunanji API | [09-zunanji-api.md](09-zunanji-api.md) | narejeno (na AKS z naslednjo namestitvijo) |
 | 10 Več najemnikov | [10-vec-najemnikov.md](10-vec-najemnikov.md) | narejeno (NetworkPolicy na AKS po vklopu pogona) |
 | 11 Preverjanje zdravja | [11-preverjanje-zdravja.md](11-preverjanje-zdravja.md) | narejeno |
 | 12 Event sourcing in CQRS | [12-event-sourcing-cqrs.md](12-event-sourcing-cqrs.md) | narejeno |

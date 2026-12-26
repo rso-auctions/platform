@@ -10,7 +10,7 @@ zapisano, kaj naj obstaja, Terraform pa ugotovi, kaj mora ustvariti, spremeniti 
 | --- | --- |
 | [`storage`](https://github.com/rso-auctions/platform/tree/dev/terraform/modules/storage) | shrambo za fotografije s tremi zasebnimi vsebniki |
 | [`thumbnail-function`](https://github.com/rso-auctions/platform/tree/dev/terraform/modules/thumbnail-function) | funkcijo iz poglavja [16](16-serverless.md): načrt Flex Consumption, identiteto s pravicami, Application Insights in naročnino Event Grid |
-| [`content-safety`](https://github.com/rso-auctions/platform/tree/dev/terraform/modules/content-safety) | Azure AI Content Safety za preverjanje fotografij (ustvarjen, storitev ga še ne uporablja) |
+| [`content-safety`](https://github.com/rso-auctions/platform/tree/dev/terraform/modules/content-safety) | Azure AI Content Safety za preverjanje fotografij ([09](09-zunanji-api.md)) |
 
 Moduli se med seboj ne poznajo. Glavna datoteka jih poveže: naslov shrambe, ki ga vrne prvi, poda drugemu.
 
